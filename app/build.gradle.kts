@@ -72,6 +72,20 @@ android {
     }
 }
 
+// Robolectric 运行时要一个安卓系统 jar。默认是测试时自己去 Maven Central 下载（没有重试，CI 上会失败），
+// 改成由 Gradle 下载（有缓存），测试用离线模式读这个目录。版本要和测试里 @Config(sdk = [34]) 对应。
+val robolectricRuntime: Configuration by configurations.creating
+val robolectricJars = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars by tasks.registering(Copy::class) {
+    from(robolectricRuntime)
+    into(robolectricJars)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.absolutePath)
+}
+
 ksp {
     // 数据库结构存进仓库，以后升级表结构时用来写迁移和测试
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -99,4 +113,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    // Robolectric 启动时还会读它支持的最高版本（SDK 35）
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 }
