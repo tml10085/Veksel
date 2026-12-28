@@ -23,6 +23,12 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Robolectric 的几个 jar 每个约 200 MB，Maven Central 经常对 CI 限流（429）。
+        // 只这一组从 Google 官方的 Maven Central 镜像下载，内容和 Maven Central 一样。
+        exclusiveContent {
+            forRepository { maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "centralGoogleMirror" } }
+            filter { includeGroup("org.robolectric") }
+        }
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
