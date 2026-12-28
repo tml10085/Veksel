@@ -69,7 +69,7 @@ keytool -genkeypair -v -keystore veksel.jks -alias veksel -keyalg RSA -keysize 4
 
 keystore 丢了以后就没法覆盖安装更新，要自己另外存好。
 
-本地编译：装好 Android SDK 后 `gradle :core:test testDebugUnitTest assembleRelease`（Gradle 8.9+，JDK 17+）。
+本地编译：装好 Android SDK 后 `gradle :core:test testDebugUnitTest assembleRelease`（Gradle 8.9+，JDK 21）。
 没有 Android SDK 时可以只测解析逻辑：`VEKSEL_CORE_ONLY=1 gradle :core:test`。
 
 ## 代码结构
