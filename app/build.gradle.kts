@@ -74,10 +74,12 @@ android {
 
 // Robolectric 运行时要一个安卓系统 jar。默认是测试时自己去 Maven Central 下载（没有重试，CI 上会失败），
 // 改成由 Gradle 下载（有缓存），测试用离线模式读这个目录。版本要和测试里 @Config(sdk = [34]) 对应。
-val robolectricRuntime: Configuration by configurations.creating
+// 每个版本单独一个 configuration：放在同一个里，Gradle 会把同名模块的低版本当成冲突去掉
+val robolectricSdk34: Configuration by configurations.creating { isTransitive = false }
+val robolectricSdk35: Configuration by configurations.creating { isTransitive = false }
 val robolectricJars = layout.buildDirectory.dir("robolectric-jars")
-val copyRobolectricJars by tasks.registering(Copy::class) {
-    from(robolectricRuntime)
+val copyRobolectricJars by tasks.registering(Sync::class) {
+    from(robolectricSdk34, robolectricSdk35)
     into(robolectricJars)
 }
 tasks.withType<Test>().configureEach {
@@ -115,7 +117,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
-    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     // Robolectric 启动时还会读它支持的最高版本（SDK 35）
-    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+    robolectricSdk35("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 }
