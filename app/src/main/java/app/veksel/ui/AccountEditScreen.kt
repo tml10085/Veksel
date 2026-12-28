@@ -1,0 +1,145 @@
+package app.veksel.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import app.veksel.core.AmountParser
+import app.veksel.core.Money
+import app.veksel.data.Account
+import app.veksel.data.Repository
+import app.veksel.vekselApp
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun AccountEditScreen(id: Long, onDone: () -> Unit) {
+    val repo = LocalContext.current.vekselApp.repo
+    val scope = rememberCoroutineScope()
+
+    var loaded by rememberSaveable { mutableStateOf(id == 0L) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var currency by rememberSaveable { mutableStateOf("DKK") }
+    var initial by rememberSaveable { mutableStateOf("0") }
+    var sources by rememberSaveable { mutableStateOf("") }
+    var original by remember { mutableStateOf<Account?>(null) }
+    var currencyLocked by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirmRemove by remember { mutableStateOf(false) }
+
+    LaunchedEffect(id) {
+        if (id == 0L) return@LaunchedEffect
+        val a = repo.accounts.get(id) ?: return@LaunchedEffect
+        original = a
+        currencyLocked = !repo.canChangeCurrency(id)
+        if (!loaded) {
+            name = a.name; currency = a.currency; initial = Fmt.editable(a.initialBalanceMinor, a.currency)
+            sources = a.sourceIds; loaded = true
+        }
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(if (id == 0L) "新账户" else "编辑账户") },
+            navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+            actions = { if (original != null) IconButton(onClick = { confirmRemove = true }) { Icon(Icons.Default.Delete, "删除") } },
+        )
+    }) { padding ->
+        Column(
+            Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedTextField(name, { name = it; error = null }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                currency, { currency = it.uppercase().take(3); error = null },
+                label = { Text("币种") }, singleLine = true, enabled = !currencyLocked, modifier = Modifier.fillMaxWidth(),
+                supportingText = { if (currencyLocked) Text("这个账户已经有交易，币种不能再改") },
+            )
+            OutlinedTextField(
+                initial, { initial = it; error = null }, label = { Text("初始余额") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+            )
+            Text("通知来源：识别到这些 app 的付款时，默认记到这个账户", style = MaterialTheme.typography.bodyMedium)
+            val selected = sources.split(',').filter { it.isNotBlank() }.toSet()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repo.rules.sources.forEach { s ->
+                    FilterChip(
+                        selected = s.id in selected,
+                        onClick = { sources = (if (s.id in selected) selected - s.id else selected + s.id).sorted().joinToString(",") },
+                        label = { Text(s.name) },
+                    )
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(enabled = loaded, modifier = Modifier.fillMaxWidth(), onClick = {
+                val cur = currency.trim().uppercase()
+                val init = AmountParser.parse(initial.ifBlank { "0" })?.let { Money.toMinor(it, cur) }
+                error = when {
+                    name.isBlank() -> "请填写名称"
+                    !Money.isKnownCurrency(cur) -> "币种代码不对（例如 DKK、CNY）"
+                    init == null -> "初始余额格式不对"
+                    else -> null
+                }
+                if (error != null || init == null) return@Button
+                val a = (original ?: Account(name = "", currency = cur)).copy(
+                    name = name.trim(), currency = cur, initialBalanceMinor = init, sourceIds = sources,
+                )
+                scope.launch {
+                    when (repo.saveAccount(a)) {
+                        is Repository.AccountSaveResult.Saved -> onDone()
+                        Repository.AccountSaveResult.CurrencyLocked -> error = "这个账户已经有交易，币种不能再改"
+                    }
+                }
+            }) { Text("保存") }
+        }
+    }
+
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("删除账户？") },
+            text = { Text("没有交易的账户会直接删除；有交易的账户会隐藏起来，交易保留。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemove = false
+                    original?.let { scope.launch { repo.removeAccount(it); onDone() } }
+                }) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("取消") } },
+        )
+    }
+}

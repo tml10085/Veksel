@@ -1,0 +1,8 @@
+{
+  "id": "alipay",
+  "name": "支付宝",
+  "packages": ["com.eg.android.AlipayGphone"],
+  "version": 1,
+  "notes": "还没有规则：等 samples/notifications/alipay/ 的真实样本。",
+  "patterns": []
+}

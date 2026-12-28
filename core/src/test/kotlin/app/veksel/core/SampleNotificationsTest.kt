@@ -1,0 +1,82 @@
+package app.veksel.core
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.File
+
+/**
+ * 用 samples/notifications/<来源>/ 下各个 .json 里的真实通知原文测试 app 实际用的规则
+ * （app/src/main/assets/rules/ 下的 .json）。样本格式见 samples/README.md。
+ *
+ * 另外检查：每份写了 patterns 的规则都至少有一个样本，没有样本的规则不许上线。
+ */
+class SampleNotificationsTest {
+    @Serializable
+    data class Expect(
+        val amount: String,
+        val currency: String,
+        val merchant: String? = null,
+        val direction: Direction = Direction.EXPENSE,
+    )
+
+    @Serializable
+    data class Sample(
+        val packageName: String,
+        val title: String? = null,
+        val text: String? = null,
+        val bigText: String? = null,
+        /** 期望解析出的交易；null 表示这条不是交易（应被忽略或不匹配） */
+        val expect: Expect? = null,
+        val note: String = "",
+    )
+
+    private val json = Json { ignoreUnknownKeys = false }
+    private val root = File(System.getProperty("veksel.repoRoot") ?: "..")
+    private val rules = File(root, "app/src/main/assets/rules").listFiles { f -> f.extension == "json" }!!
+        .sortedBy { it.name }
+        .map { RuleJson.decode(it.readText()).also { r -> assertEquals("文件名要和 id 一致", it.nameWithoutExtension, r.id) } }
+    private val engine = RuleEngine(rules)
+
+    private fun samples(): List<Pair<File, Sample>> =
+        File(root, "samples/notifications").walkTopDown()
+            .filter { it.isFile && it.extension == "json" }
+            .sortedBy { it.path }
+            .map { it to json.decodeFromString(Sample.serializer(), it.readText()) }
+            .toList()
+
+    @Test fun rulesLoad() {
+        assertTrue(rules.isNotEmpty())
+        assertEquals(rules.size, rules.map { it.id }.toSet().size)
+    }
+
+    @Test fun everyRuleWithPatternsHasSamples() {
+        val sampled = samples().map { it.second.packageName }.toSet()
+        for (r in rules.filter { it.patterns.isNotEmpty() }) {
+            assertTrue("规则 ${r.id} 没有任何样本（samples/notifications/${r.id}/）", r.packages.any { it in sampled })
+        }
+    }
+
+    @Test fun samplesParseAsExpected() {
+        for ((file, s) in samples()) {
+            val n = NotificationText(s.packageName, s.title, s.text, s.bigText)
+            val result = engine.parse(n)
+            val name = file.relativeTo(root).path
+            val e = s.expect
+            if (e == null) {
+                if (result is ParseResult.Parsed) fail("$name 不应该被识别成交易，却得到 ${result.tx}")
+                continue
+            }
+            assertTrue("$name 应该被保存（captureIf）", engine.shouldCapture(n))
+            val tx = (result as? ParseResult.Parsed)?.tx ?: run { fail("$name 没解析出来：$result"); return }
+            val expectedMinor = Money.toMinor(e.amount.toBigDecimal(), e.currency)
+            assertEquals("$name 金额", expectedMinor, tx.amountMinor)
+            assertEquals("$name 币种", e.currency, tx.currency)
+            assertEquals("$name 商户", e.merchant, tx.merchant)
+            assertEquals("$name 方向", e.direction, tx.direction)
+        }
+    }
+}

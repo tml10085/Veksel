@@ -1,0 +1,163 @@
+package app.veksel.ui
+
+import android.Manifest
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.veksel.BuildConfig
+import app.veksel.capture.PaymentListenerService
+import app.veksel.system.DeviceStatus
+import app.veksel.vekselApp
+
+/** 影响自动记账的几项系统设置的当前状态 */
+data class SetupStatus(
+    val listenerAccess: Boolean,
+    val canNotify: Boolean,
+    val batteryOk: Boolean,
+    val autostart: DeviceStatus.Tri,
+) {
+    val missing: Int get() = listOf(listenerAccess, canNotify, batteryOk, autostart != DeviceStatus.Tri.NO).count { !it }
+    val allGood: Boolean get() = missing == 0
+}
+
+private fun readStatus(context: Context) = SetupStatus(
+    listenerAccess = DeviceStatus.hasListenerAccess(context),
+    canNotify = context.vekselApp.notifier.canPost(),
+    batteryOk = DeviceStatus.ignoresBatteryOptimizations(context),
+    autostart = DeviceStatus.xiaomiAutostart(context),
+)
+
+/** 每次回到前台重新读一遍（用户可能刚从系统设置回来） */
+@Composable
+fun rememberSetupStatus(): SetupStatus {
+    val context = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
+    return remember(tick) { readStatus(context) }
+}
+
+@Composable
+fun SettingsTab(modifier: Modifier, onDebug: () -> Unit) {
+    val context = LocalContext.current
+    val repo = context.vekselApp.repo
+    val status = rememberSetupStatus()
+    val connected by PaymentListenerService.isConnected.collectAsState()
+    var tick by remember { mutableIntStateOf(0) }
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Card {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("自动记账需要的设置", style = MaterialTheme.typography.titleMedium)
+
+                StatusRow(
+                    "读取通知", status.listenerAccess,
+                    if (status.listenerAccess) {
+                        if (connected) "已连接" else "已授权，但监听服务还没连上（重启手机或把开关关了再开）"
+                    } else "没开。如果开关是灰的：先到「应用信息」右上角菜单里点「允许受限制的设置」，再回来开。",
+                    "去开启",
+                ) { DeviceStatus.openListenerSettings(context) }
+                if (!status.listenerAccess) {
+                    OutlinedButton(onClick = { DeviceStatus.openAppDetails(context) }) { Text("打开应用信息") }
+                }
+
+                StatusRow("发通知（确认卡）", status.canNotify, if (status.canNotify) "已允许" else "没允许：识别到的交易只会进「待确认」列表", "允许") {
+                    if (Build.VERSION.SDK_INT >= 33 && tick < 1) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else DeviceStatus.openNotificationSettings(context)
+                }
+
+                StatusRow("不限制后台（电池优化）", status.batteryOk,
+                    if (status.batteryOk) "已设置" else "系统可能会在后台杀掉监听。小米手机请在应用信息 → 省电策略里选「无限制」", "去设置") {
+                    if (DeviceStatus.isXiaomi()) DeviceStatus.openAppDetails(context) else DeviceStatus.openBatterySettings(context)
+                }
+
+                if (DeviceStatus.isXiaomi()) {
+                    val (ok, text) = when (status.autostart) {
+                        DeviceStatus.Tri.YES -> true to "已允许"
+                        DeviceStatus.Tri.NO -> false to "没允许：开机后不会自动恢复监听"
+                        DeviceStatus.Tri.UNKNOWN -> null to "读不到状态，请手动确认已打开"
+                    }
+                    StatusRow("自启动（小米）", ok, text, "去设置") { DeviceStatus.openAutostartSettings(context) }
+                }
+
+                val connectedAt = repo.settings.listenerConnectedAt
+                val lastCapture = repo.settings.lastCaptureAt
+                Text(
+                    "监听最后一次连上：" + (if (connectedAt > 0) Fmt.full(connectedAt) else "从未") +
+                        "\n最后收到付款类通知：" + (if (lastCapture > 0) Fmt.full(lastCapture) else "从未"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("识别规则", style = MaterialTheme.typography.titleMedium)
+                repo.rules.sources.forEach { s ->
+                    Text("${s.name}：" + if (s.patterns.isEmpty()) "还没有规则（等真实通知样本）" else "${s.patterns.size} 条规则，版本 ${s.version}",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                repo.rules.errors.forEach { e ->
+                    Text("规则文件 ${e.file} 有错：${e.message}", color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth().clickable(onClick = onDebug)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("调试：收到的原始通知", style = MaterialTheme.typography.titleMedium)
+                Text("看监听到的通知原文、解析结果，复制成样本用来写规则", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        HorizontalDivider()
+        Text("Veksel ${BuildConfig.VERSION_NAME} · 数据只存在本机，不联网",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** ok = null 表示状态未知 */
+@Composable
+private fun StatusRow(title: String, ok: Boolean?, detail: String, action: String, onAction: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text((when (ok) { true -> "✓ "; false -> "✗ "; null -> "? " }) + title,
+                color = when (ok) { true -> AmountColors.income; false -> MaterialTheme.colorScheme.error; null -> MaterialTheme.colorScheme.onSurface },
+                style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (ok != true) OutlinedButton(onClick = onAction, modifier = Modifier.padding(start = 8.dp)) { Text(action) }
+    }
+}

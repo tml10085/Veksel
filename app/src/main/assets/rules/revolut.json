@@ -1,0 +1,8 @@
+{
+  "id": "revolut",
+  "name": "Revolut",
+  "packages": ["com.revolut.revolut"],
+  "version": 1,
+  "notes": "还没有规则：等 samples/notifications/revolut/ 的真实样本。",
+  "patterns": []
+}

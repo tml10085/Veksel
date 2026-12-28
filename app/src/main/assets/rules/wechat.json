@@ -1,0 +1,9 @@
+{
+  "id": "wechat",
+  "name": "微信支付",
+  "packages": ["com.tencent.mm"],
+  "version": 1,
+  "notes": "还没有规则：等样本。微信支付经常不推系统通知，要靠月底导入账单补。",
+  "captureIf": "微信支付",
+  "patterns": []
+}

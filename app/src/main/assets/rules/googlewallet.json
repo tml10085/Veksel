@@ -1,0 +1,8 @@
+{
+  "id": "googlewallet",
+  "name": "Google Wallet",
+  "packages": ["com.google.android.apps.walletnfcrel"],
+  "version": 1,
+  "notes": "还没有规则：等样本。包名需在真机调试页确认。",
+  "patterns": []
+}
