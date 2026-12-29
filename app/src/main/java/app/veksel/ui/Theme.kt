@@ -104,17 +104,18 @@ private val HyperLight = VColors(
     navShadow = Color(0xFF0E1F45).copy(alpha = 0.10f),
 )
 
+// 和浅色同一个色系：深海军蓝底，卡片靠亮度分层；主色是提亮的钴蓝（深底上原色太暗），上面的字用深蓝
 private val HyperDark = VColors(
     dark = true,
-    bg = Color.Black, card = Color(0xFF1C1C1E),
-    primary = Color(0xFF3B9BFF), onPrimary = Color.White,
-    text = Color.White, muted = Color(0xFF8E8E93), faint = Color(0xFF6E6E73),
-    divider = Color(0xFF2C2C2E),
-    expense = Color.White, income = Color(0xFF34C759), transfer = Color(0xFF3B9BFF),
-    warnBg = Color(0xFF1C1C1E), warnText = Color.White, warnDot = Color(0xFFFF8A33),
-    navBg = Color(0xFF1C1C1E).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
+    bg = Color(0xFF0B0F19), card = Color(0xFF161B27),
+    primary = Color(0xFF7C9DF2), onPrimary = Color(0xFF0B1430),
+    text = Color(0xFFE6EBF5), muted = Color(0xFF8D97AE), faint = Color(0xFF687189),
+    divider = Color(0xFF242B3A),
+    expense = Color(0xFFE6EBF5), income = Color(0xFF4CC38A), transfer = Color(0xFF7C9DF2),
+    warnBg = Color(0xFF161B27), warnText = Color(0xFFE6EBF5), warnDot = Color(0xFFFF8A33),
+    navBg = Color(0xFF161B27).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
     navShadow = Color.Transparent,
-    raised = Color(0xFF2C2C2E), stroke = Color.White.copy(alpha = 0.06f),
+    raised = Color(0xFF1F2635), stroke = Color.White.copy(alpha = 0.06f),
 )
 
 /** HyperOS 首页主卡可选的颜色（纯色，上面的字一律白色，所以都选够深的颜色） */
