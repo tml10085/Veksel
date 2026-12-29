@@ -248,7 +248,7 @@ class RepositoryTest {
         }
 
         val migrated = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
@@ -262,6 +262,9 @@ class RepositoryTest {
             assertEquals("微信支付", migrated.rawCaptures().get(2)?.title)
             assertEquals(false, migrated.rawCaptures().get(3)?.dismissed)
             assertTrue(migrated.cardAccounts().all().isEmpty())
+            // v4：汇率表是空的；旧交易没锁汇率
+            assertTrue(migrated.exchangeRates().all().isEmpty())
+            assertNull(tx.rateToBase)
         } finally {
             migrated.close()
             dbFile.delete()

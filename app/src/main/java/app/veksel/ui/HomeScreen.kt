@@ -92,12 +92,17 @@ fun HomeScreen(nav: NavState) {
                 onSetup = { nav.tab.intValue = TAB_ME },
                 pendingCount = pendingCount,
                 onOpenPending = { showPending = true },
+                onReport = { nav.push(Route.Report) },
             )
             TAB_ACCOUNTS -> AccountsTab(
                 onOpen = { nav.push(Route.EditAccount(it)) },
                 onAdd = { nav.push(Route.EditAccount()) },
             )
-            else -> SettingsTab(onDebug = { nav.push(Route.Debug) })
+            else -> SettingsTab(
+                onDebug = { nav.push(Route.Debug) },
+                onFx = { nav.push(Route.Fx) },
+                onCategories = { nav.push(Route.Categories) },
+            )
         }
         }
 

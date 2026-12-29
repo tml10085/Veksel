@@ -22,6 +22,9 @@ data class QuickDraft(
         get() = amountExpr.isNotBlank() || toAmountExpr.isNotBlank() || merchant.isNotBlank() || note.isNotBlank()
 }
 
+/** 上次成功取到汇率的时间（0 = 从没取到过）和最近一次失败的原因（成功后清空） */
+data class FxStatus(val fetchedAt: Long = 0L, val error: String? = null)
+
 /** 界面风格：MD（Material 3）或 HyperOS */
 enum class UiStyle { MD, HYPER }
 
@@ -32,10 +35,48 @@ enum class DarkMode { SYSTEM, LIGHT, DARK }
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    /** 主币种（统计时折算到它），默认 DKK */
-    var baseCurrency: String
-        get() = prefs.getString(KEY_BASE, "DKK")!!
-        set(v) = prefs.edit().putString(KEY_BASE, v).apply()
+    private val _base = MutableStateFlow(prefs.getString(KEY_BASE, null) ?: DEFAULT_BASE)
+
+    /** 主币种（统计时折算到它），默认 DKK。改了以后要重新锁汇率：用 Repository.changeBaseCurrency */
+    val base: StateFlow<String> = _base
+    val baseCurrency: String get() = _base.value
+
+    internal fun setBaseCurrency(v: String) {
+        prefs.edit().putString(KEY_BASE, v).apply()
+        _base.value = v
+    }
+
+    private val _fxOnline = MutableStateFlow(prefs.getBoolean(KEY_FX_ONLINE, true))
+
+    /** 联网取汇率（只访问 api.frankfurter.dev）。关掉以后只用手填的汇率。 */
+    val fxOnline: StateFlow<Boolean> = _fxOnline
+
+    fun setFxOnline(on: Boolean) {
+        prefs.edit().putBoolean(KEY_FX_ONLINE, on).apply()
+        _fxOnline.value = on
+    }
+
+    private val _summaryConverted = MutableStateFlow(prefs.getBoolean(KEY_SUMMARY_CONVERTED, true))
+
+    /** 账单页月度汇总：true 折成主币种一个数，false 按币种分开列 */
+    val summaryConverted: StateFlow<Boolean> = _summaryConverted
+
+    fun setSummaryConverted(on: Boolean) {
+        prefs.edit().putBoolean(KEY_SUMMARY_CONVERTED, on).apply()
+        _summaryConverted.value = on
+    }
+
+    private val _fxStatus = MutableStateFlow(
+        FxStatus(prefs.getLong(KEY_FX_FETCHED_AT, 0L), prefs.getString(KEY_FX_ERROR, null)),
+    )
+
+    /** 上次联网取汇率的结果（设置页显示） */
+    val fxStatus: StateFlow<FxStatus> = _fxStatus
+
+    fun setFxStatus(s: FxStatus) {
+        prefs.edit().putLong(KEY_FX_FETCHED_AT, s.fetchedAt).putString(KEY_FX_ERROR, s.error).apply()
+        _fxStatus.value = s
+    }
 
     private val _captureAll = MutableStateFlow(prefs.getBoolean(KEY_CAPTURE_ALL, false))
 
@@ -168,6 +209,11 @@ class Settings(context: Context) {
 
     private companion object {
         const val KEY_BASE = "base_currency"
+        const val DEFAULT_BASE = "DKK"
+        const val KEY_FX_ONLINE = "fx_online"
+        const val KEY_SUMMARY_CONVERTED = "summary_converted"
+        const val KEY_FX_FETCHED_AT = "fx_fetched_at"
+        const val KEY_FX_ERROR = "fx_error"
         const val KEY_CAPTURE_ALL = "capture_all"
         const val KEY_DUP_WINDOW = "duplicate_window_min"
         const val KEY_CONNECTED_AT = "listener_connected_at"

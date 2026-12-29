@@ -119,10 +119,13 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
     val repo = LocalContext.current.vekselApp.repo
     var account by remember { mutableStateOf<Account?>(null) }
     var categoryName by remember { mutableStateOf<String?>(null) }
+    var categoryIcon by remember { mutableStateOf<String?>(null) }
     var raw by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(p.id) {
         account = repo.defaultAccountFor(p)
-        categoryName = repo.defaultCategoryFor(p)?.name
+        val cat = repo.defaultCategoryFor(p)
+        categoryName = cat?.name
+        categoryIcon = cat?.icon
         if (p.needsReview) raw = repo.rawCaptures.get(p.rawCaptureId)?.let(::rawText)
     }
 
@@ -130,7 +133,7 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CategoryIcon(p.kind, categoryName)
+                CategoryIcon(p.kind, categoryName, icon = categoryIcon)
                 Column(Modifier.weight(1f)) {
                     Text(p.merchant ?: repo.rules.sourceName(p.sourceId), color = c.text, fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

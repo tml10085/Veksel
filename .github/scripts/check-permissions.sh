@@ -7,6 +7,7 @@ set -euo pipefail
 ALLOWED=(
   android.permission.POST_NOTIFICATIONS        # 确认通知
   android.permission.RECEIVE_BOOT_COMPLETED    # 开机后重新连接通知监听
+  android.permission.INTERNET                  # 只取汇率（api.frankfurter.dev），用户 2026-12 同意，设置里可关
   app.veksel.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION  # AndroidX 自动加的、只给本 app 用的签名权限
 )
 

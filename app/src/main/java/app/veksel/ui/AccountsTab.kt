@@ -25,7 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.veksel.core.Fx
 import app.veksel.core.Money
+import java.math.BigDecimal
+import java.time.LocalDate
 import app.veksel.vekselApp
 
 /** 账户：同币种放一组，组头显示合计；每个账户显示余额和绑定的通知来源 */
@@ -37,18 +43,39 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
     val accounts by remember { repo.accounts.observeActive() }.collectAsState(initial = emptyList())
     val balances by remember { repo.accounts.observeBalances() }.collectAsState(initial = emptyList())
     val byId = balances.associateBy { it.accountId }
-    val base = repo.settings.baseCurrency
+    val base by repo.settings.base.collectAsState()
     val groups = accounts.groupBy { it.currency }.entries.sortedBy { if (it.key == base) 0 else 1 }
+    val groupTotals = groups.map { (cur, list) -> cur to list.sumOf { byId[it.id]?.balanceMinor ?: it.initialBalanceMinor } }
+
+    // 净资产：各币种合计按今天的汇率折成主币种
+    var rates by remember { mutableStateOf<Map<String, BigDecimal?>>(emptyMap()) }
+    val currencyKeys = groups.map { it.key }
+    LaunchedEffect(currencyKeys, base) {
+        val today = LocalDate.now()
+        rates = currencyKeys.associateWith { repo.rateFor(it, today) }
+    }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navClearance())) {
         item(key = "top") {
             VTopBar("账户") { VIconButton(VIcons.Plus, "新账户", onClick = onAdd) }
         }
+        if (groups.size > 1) item(key = "networth") {
+            var missing = 0
+            val total = groupTotals.sumOf { (cur, minor) ->
+                val r = rates[cur]
+                if (r == null) { missing++; 0L } else Fx.convertMinor(minor, cur, r, base)
+            }
+            VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                Text("净资产 · 按今天的汇率折合", color = c.muted, fontSize = 12.sp)
+                AmountText(Money.format(total, base), base, c.text, 28.sp, weight = FontWeight.Bold)
+                if (missing > 0) Text("$missing 种币种没有汇率，没算进去", color = c.warnText, fontSize = 12.sp)
+            }
+        }
         if (accounts.isEmpty()) item(key = "empty") {
             Text("还没有账户。点右上角 + 新建一个。", Modifier.padding(24.dp), color = c.muted, fontSize = 14.sp)
         }
         for ((currency, list) in groups) {
-            val total = list.sumOf { byId[it.id]?.balanceMinor ?: it.initialBalanceMinor }
+            val total = groupTotals.first { it.first == currency }.second
             item(key = "h$currency") {
                 SectionHeader(currency, "合计 ${Money.format(total, currency)} $currency")
             }
@@ -80,7 +107,7 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
                                     }
                                 }
                                 if ((b?.otherCurrencyCount ?: 0) > 0) {
-                                    Text("另有 ${b!!.otherCurrencyCount} 笔外币交易没计入余额（汇率折算在下个版本）",
+                                    Text("另有 ${b!!.otherCurrencyCount} 笔外币交易没计入余额（余额只算账户币种的）",
                                         color = c.faint, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }

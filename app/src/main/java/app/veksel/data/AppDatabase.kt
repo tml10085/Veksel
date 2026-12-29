@@ -17,8 +17,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RawCapture::class,
         PendingTransaction::class,
         CardAccount::class,
+        ExchangeRate::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -30,6 +31,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun rawCaptures(): RawCaptureDao
     abstract fun pending(): PendingDao
     abstract fun cardAccounts(): CardAccountDao
+    abstract fun exchangeRates(): ExchangeRateDao
 
     companion object {
         /**
@@ -154,6 +156,30 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v3 → v4（只做加法）：
+         * 1. 新表 exchange_rates（联网取的欧洲央行汇率 + 手填汇率）；
+         * 2. categories 加 icon（自选图标）。
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exchange_rates` (
+                        `date` TEXT NOT NULL,
+                        `base` TEXT NOT NULL,
+                        `quote` TEXT NOT NULL,
+                        `rate` TEXT NOT NULL,
+                        `isManual` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`date`, `base`, `quote`, `isManual`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE `categories` ADD COLUMN `icon` TEXT")
+            }
+        }
+
         private fun rekeyMerchantMemories(db: SupportSQLiteDatabase) {
             val rows = mutableListOf<MerchantMemory>()
             db.query("SELECT `id`, `merchantKey`, `sourceId`, `categoryId`, `accountId`, `hitCount`, `updatedAt` FROM `merchant_memories`").use { c ->
@@ -182,7 +208,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun open(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "veksel.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

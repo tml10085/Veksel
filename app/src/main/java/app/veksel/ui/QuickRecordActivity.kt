@@ -644,7 +644,7 @@ private fun CategoryRows(categories: List<Category>, selected: Long, onPick: (Lo
                         else Modifier,
                     ).padding(3.dp),
                 ) {
-                    CategoryIcon(p.kind, p.name, 38.dp)
+                    CategoryIcon(p.kind, p.name, 38.dp, p.icon)
                 }
                 Text(
                     p.name, fontSize = 11.sp, maxLines = 1,

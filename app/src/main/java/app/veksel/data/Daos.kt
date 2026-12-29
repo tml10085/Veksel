@@ -84,7 +84,46 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY id")
     suspend fun all(): List<Category>
 
+    /** 分类管理页和统计用：包括归档的 */
+    @Query("SELECT * FROM categories ORDER BY kind, parentId IS NOT NULL, sortOrder, id")
+    fun observeAll(): Flow<List<Category>>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :id")
+    suspend fun transactionCount(id: Long): Int
+
+    @Query("SELECT COUNT(*) FROM categories WHERE parentId = :id")
+    suspend fun childCount(id: Long): Int
+
     @Insert suspend fun insert(c: Category): Long
+    @Update suspend fun update(c: Category)
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface ExchangeRateDao {
+    @Query("SELECT * FROM exchange_rates")
+    suspend fun all(): List<ExchangeRate>
+
+    /** 联网汇率某段日期的，加上全部手动汇率（存交易时查当天前后几天用） */
+    @Query("SELECT * FROM exchange_rates WHERE isManual = 1 OR (date >= :from AND date <= :to)")
+    suspend fun around(from: String, to: String): List<ExchangeRate>
+
+    @Query("SELECT * FROM exchange_rates WHERE isManual = 1 ORDER BY base, quote, date DESC")
+    fun observeManual(): Flow<List<ExchangeRate>>
+
+    @Query("SELECT MAX(date) FROM exchange_rates WHERE isManual = 0")
+    fun observeLatestFetchedDate(): Flow<String?>
+
+    @Query("SELECT COUNT(*) FROM exchange_rates WHERE isManual = 0")
+    suspend fun fetchedCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rates: List<ExchangeRate>)
+
+    @Query("DELETE FROM exchange_rates WHERE isManual = 1 AND date = :date AND base = :base AND quote = :quote")
+    suspend fun deleteManual(date: String, base: String, quote: String)
 }
 
 @Dao
@@ -94,7 +133,8 @@ interface TransactionDao {
         SELECT t.id, t.kind, t.amountMinor, t.currency,
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
                t.merchant, t.note, t.occurredAt, t.origin,
-               a.name AS accountName, c.name AS categoryName
+               a.name AS accountName, c.name AS categoryName,
+               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon
         FROM transactions t
         JOIN accounts a ON a.id = t.accountId
         LEFT JOIN accounts a2 ON a2.id = t.toAccountId
@@ -111,7 +151,8 @@ interface TransactionDao {
         SELECT t.id, t.kind, t.amountMinor, t.currency,
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
                t.merchant, t.note, t.occurredAt, t.origin,
-               a.name AS accountName, c.name AS categoryName
+               a.name AS accountName, c.name AS categoryName,
+               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon
         FROM transactions t
         JOIN accounts a ON a.id = t.accountId
         LEFT JOIN accounts a2 ON a2.id = t.toAccountId
@@ -140,6 +181,19 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions ORDER BY occurredAt, id")
     suspend fun all(): List<TransactionEntity>
+
+    /** 还没折算到当前主币种的（没锁汇率、或者锁的是以前的主币种），同币种的不用管 */
+    @Query("SELECT * FROM transactions WHERE currency != :base AND (rateToBase IS NULL OR baseCurrency IS NULL OR baseCurrency != :base)")
+    suspend fun unlocked(base: String): List<TransactionEntity>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE currency != :base AND (rateToBase IS NULL OR baseCurrency IS NULL OR baseCurrency != :base)")
+    fun observeUnlockedCount(base: String): Flow<Int>
+
+    @Query("SELECT DISTINCT currency FROM transactions")
+    suspend fun currencies(): List<String>
+
+    @Query("UPDATE transactions SET rateToBase = :rate, baseCurrency = :base WHERE id = :id")
+    suspend fun setRate(id: Long, rate: String?, base: String?)
 
     @Insert suspend fun insert(t: TransactionEntity): Long
     @Update suspend fun update(t: TransactionEntity)

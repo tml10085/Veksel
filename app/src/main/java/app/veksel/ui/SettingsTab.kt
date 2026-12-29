@@ -79,7 +79,7 @@ fun rememberSetupStatus(): SetupStatus {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun SettingsTab(onDebug: () -> Unit) {
+fun SettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit) {
     val context = LocalContext.current
     val repo = context.vekselApp.repo
     val status = rememberSetupStatus()
@@ -88,6 +88,9 @@ fun SettingsTab(onDebug: () -> Unit) {
     var showSetup by rememberSaveable { mutableStateOf(false) }
     var showRules by rememberSaveable { mutableStateOf(false) }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val base by repo.settings.base.collectAsState()
+    val fxOnline by repo.settings.fxOnline.collectAsState()
+    val unlocked by remember(base) { repo.observeUnlockedCount() }.collectAsState(initial = 0)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     VTopBar("我的")
@@ -177,6 +180,17 @@ fun SettingsTab(onDebug: () -> Unit) {
             }
         }
 
+        EntryGroup {
+            EntryRow(
+                "汇率与主币种",
+                if (unlocked > 0) "$base · $unlocked 笔缺汇率" else "$base · " + if (fxOnline) "联网汇率" else "只用手填汇率",
+                ok = if (unlocked > 0) false else null,
+                onClick = onFx,
+            )
+            VRowDivider(iconInset = 16.dp)
+            EntryRow("分类管理", "增删、排序、图标", onClick = onCategories)
+        }
+
         val supported = repo.rules.sources.count { it.patterns.isNotEmpty() }
         EntryGroup {
             EntryRow(
@@ -202,7 +216,7 @@ fun SettingsTab(onDebug: () -> Unit) {
 
         ExportCard()
 
-        Text("Veksel ${BuildConfig.VERSION_NAME} · 数据只存在本机，不联网",
+        Text("Veksel ${BuildConfig.VERSION_NAME} · 账单只存在本机" + if (fxOnline) "，联网只取汇率" else "，不联网",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 6.dp))
     }
@@ -211,13 +225,13 @@ fun SettingsTab(onDebug: () -> Unit) {
 
 /** 一组入口行（白卡片） */
 @Composable
-private fun EntryGroup(content: @Composable ColumnScope.() -> Unit) {
+internal fun EntryGroup(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(V.colors.card), content = content)
 }
 
 /** 入口行：左边标题，右边状态小字 + 箭头。ok=true 绿色，false 红色，null 灰色 */
 @Composable
-private fun EntryRow(title: String, trailing: String, ok: Boolean? = null, expanded: Boolean? = null, onClick: () -> Unit) {
+internal fun EntryRow(title: String, trailing: String, ok: Boolean? = null, expanded: Boolean? = null, onClick: () -> Unit) {
     val c = V.colors
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),

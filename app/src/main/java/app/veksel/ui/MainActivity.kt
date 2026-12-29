@@ -21,6 +21,9 @@ sealed interface Route {
     data class EditAccount(val id: Long = 0) : Route
     data object Debug : Route
     data class RawDetail(val id: Long) : Route
+    data object Fx : Route
+    data object Categories : Route
+    data object Report : Route
 }
 
 class NavState : ViewModel() {
@@ -91,5 +94,8 @@ private fun AppRoot(nav: NavState) {
         is Route.EditAccount -> AccountEditScreen(top.id, onDone = nav::pop)
         Route.Debug -> DebugScreen(onBack = nav::pop, onOpen = { nav.push(Route.RawDetail(it)) })
         is Route.RawDetail -> RawDetailScreen(top.id, onBack = nav::pop)
+        Route.Fx -> FxScreen(onBack = nav::pop)
+        Route.Categories -> CategoryScreen(onBack = nav::pop)
+        Route.Report -> ReportScreen(onBack = nav::pop, onOpen = { nav.push(Route.EditTx(txId = it)) })
     }
 }

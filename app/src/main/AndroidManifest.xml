@@ -3,14 +3,16 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      权限只有这两项（见 README「权限」）：
+      权限只有这三项（见 README「权限」）：
       - 发通知：识别到交易后弹「记一笔 / 修改 / 忽略」确认通知
       - 开机自启：开机后请系统重新连接通知监听
+      - 联网：只用来从 api.frankfurter.dev 取汇率（设置里可关）
       读取通知和快捷磁贴都不是应用申请的权限，由系统绑定时保护服务用。
-      不申请无障碍、悬浮窗、短信、安装应用、联网。
+      不申请无障碍、悬浮窗、短信、安装应用。
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".VekselApp"

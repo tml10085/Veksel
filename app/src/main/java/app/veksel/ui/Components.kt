@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,7 +126,66 @@ object VIcons {
     val ChevronRight: ImageVector = lineIcon("chevron-right") {
         moveTo(9f, 5f); lineToRelative(7f, 7f); lineToRelative(-7f, 7f)
     }
+
+    val ChevronUp: ImageVector = lineIcon("chevron-up") {
+        moveTo(5f, 15f); lineToRelative(7f, -7f); lineToRelative(7f, 7f)
+    }
+
+    val ChevronDown: ImageVector = lineIcon("chevron-down") {
+        moveTo(5f, 9f); lineToRelative(7f, 7f); lineToRelative(7f, -7f)
+    }
+
+    /** 统计：三根柱子 */
+    val Chart: ImageVector = lineIcon("chart") {
+        moveTo(5f, 20f); verticalLineToRelative(-7f)
+        moveTo(12f, 20f); verticalLineToRelative(-15f)
+        moveTo(19f, 20f); verticalLineToRelative(-10f)
+    }
 }
+
+/**
+ * 二级页面顶栏（带返回）。MD：返回 + 20sp 标题一行；HyperOS：返回在上，大标题在下一行。
+ */
+@Composable
+fun VBackBar(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val c = V.colors
+    if (V.hyper) {
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 4.dp, bottom = 4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                VIconButton(VIcons.ChevronLeft, "返回", onClick = onBack)
+                Spacer(Modifier.weight(1f))
+                actions()
+            }
+            Text(title, Modifier.padding(start = 20.dp, end = 20.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                color = c.text, letterSpacing = (-0.5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, Modifier.padding(start = 20.dp, end = 20.dp), fontSize = 12.sp, color = c.muted)
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VIconButton(VIcons.ChevronLeft, "返回", onClick = onBack)
+            Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.Bottom) {
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) {
+                    Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.muted, maxLines = 1,
+                        modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
+                }
+            }
+            actions()
+        }
+    }
+}
+
+/** 二级页面（没有悬浮底栏）列表底部留白 */
+@Composable
+fun subPageBottom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
 
 // ---------------------------------------------------------------- 顶栏
 
@@ -264,7 +324,7 @@ private val Other = Color(0xFF8A8F98)
 private val Subs = Color(0xFF6366F1)
 private val Finance = Color(0xFF0EA5E9)
 
-/** 先按分类名对应 emoji（不动数据库）；以后分类管理加 icon 列再让用户自己选 */
+/** 按分类名对应默认 emoji 和色调；用户在分类管理里自选的图标（Category.icon）优先 */
 private val catLooks: Map<String, CatLook> = mapOf(
     "餐饮" to CatLook("🍜", Food), "超市" to CatLook("🛒", Food), "外卖" to CatLook("🥡", Food),
     "餐厅" to CatLook("🍽️", Food), "咖啡饮料" to CatLook("☕", Food),
@@ -302,8 +362,8 @@ private fun lookFor(kind: TxKind, categoryName: String?): CatLook = when {
 
 /** 分类图标：彩色淡底 + emoji。MD 圆角方块，HyperOS 圆形 */
 @Composable
-fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp) {
-    val look = lookFor(kind, categoryName)
+fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp, icon: String? = null) {
+    val look = lookFor(kind, categoryName).let { if (!icon.isNullOrBlank() && kind != TxKind.TRANSFER) it.copy(emoji = icon) else it }
     val shape = if (V.hyper) CircleShape else RoundedCornerShape(size / 3)
     Box(
         Modifier.size(size).clip(shape).background(look.hue.copy(alpha = if (V.colors.dark) 0.22f else 0.14f)),

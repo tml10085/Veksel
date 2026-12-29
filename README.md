@@ -26,8 +26,9 @@
 | 读取通知（系统设置里手动开） | 读付款通知 |
 | 发通知 `POST_NOTIFICATIONS` | 确认卡 |
 | 开机自启 `RECEIVE_BOOT_COMPLETED` | 开机后请系统重新连接通知监听 |
+| 联网 `INTERNET` | **只用来取汇率**：访问 `api.frankfurter.dev`（欧洲央行参考汇率），请求里只有日期和币种代码。「我的 → 汇率与主币种」里可以关掉，关了只用手填汇率 |
 
-没有其他权限：不用无障碍、悬浮窗、短信、安装应用，**也没有联网权限**（阶段 2 拉汇率时才会加，可关）。
+没有其他权限：不用无障碍、悬浮窗、短信、安装应用。账单、通知原文都只存在本机，不会上传。
 合并后的清单里还会出现 `app.veksel.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，这是 AndroidX 自动加的、只给本 app 自己用的签名权限，不是系统权限。
 `allowBackup=false`，云备份和换机迁移都关了。
 

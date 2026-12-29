@@ -16,7 +16,7 @@ class VekselApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val repo: Repository by lazy {
-        Repository(AppDatabase.open(this), Settings(this), RuleStore.fromAssets(this))
+        Repository(AppDatabase.open(this), Settings(this), RuleStore.fromAssets(this), scope = appScope)
     }
 
     val notifier: ConfirmNotifier by lazy { ConfirmNotifier(this) }
@@ -24,7 +24,11 @@ class VekselApp : Application() {
     override fun onCreate() {
         super.onCreate()
         notifier.createChannel()
-        appScope.launch { repo.seedIfEmpty() }
+        appScope.launch {
+            repo.seedIfEmpty()
+            // 补上没锁汇率的交易；联网开着的话顺便取最近的汇率
+            repo.syncRates()
+        }
     }
 }
 

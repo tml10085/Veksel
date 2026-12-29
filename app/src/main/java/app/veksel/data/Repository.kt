@@ -4,10 +4,24 @@ import androidx.room.withTransaction
 import app.veksel.core.Direction
 import app.veksel.core.Duplicates
 import app.veksel.core.FallbackExtractor
+import app.veksel.core.Fx
+import app.veksel.core.FxRate
 import app.veksel.core.MerchantMemoryKey
 import app.veksel.core.NotificationText
 import app.veksel.core.ParseResult
+import app.veksel.core.RateBook
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** 根据历史记忆给出的默认账户与分类建议 */
 data class MerchantSuggestion(
@@ -15,10 +29,18 @@ data class MerchantSuggestion(
     val category: Category?,
 )
 
+/** 一次汇率同步的结果：取到几条汇率、补锁了几笔交易 */
+data class FxSyncResult(val fetched: Int, val locked: Int, val error: String? = null)
+
 class Repository(
     private val db: AppDatabase,
     val settings: Settings,
     val rules: RuleStore,
+    /** 联网取汇率；测试里换成假的 */
+    private val fetcher: RateFetcher = FrankfurterFetcher(),
+    /** 后台补汇率用；为空（测试）时不自动联网 */
+    private val scope: CoroutineScope? = null,
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     val accounts get() = db.accounts()
     val categories get() = db.categories()
@@ -308,7 +330,7 @@ class Repository(
         if (current != null && current.status != PendingStatus.PENDING) {
             current.transactionId?.let { return@withTransaction it }
         }
-        val normalized = normalizeTransferFields(draft).copy(
+        val normalized = withLockedRate(normalizeTransferFields(draft)).copy(
             id = 0,
             origin = TxOrigin.NOTIFICATION,
             rawCaptureId = p.rawCaptureId,
@@ -322,6 +344,7 @@ class Repository(
         if (p.card != null && normalized.kind != TxKind.TRANSFER) {
             db.cardAccounts().upsert(CardAccount(sourceId = p.sourceId, card = p.card, accountId = normalized.accountId))
         }
+        if (normalized.baseCurrency == null) requestRateSync()
         id
     }
 
@@ -344,7 +367,7 @@ class Repository(
     // ---------- 手动记账和账户 ----------
 
     suspend fun saveTransaction(t: TransactionEntity): Long = db.withTransaction {
-        val normalized = normalizeTransferFields(t)
+        val normalized = withLockedRate(normalizeTransferFields(t))
         val id = if (normalized.id == 0L) {
             db.transactions().insert(normalized)
         } else {
@@ -352,6 +375,7 @@ class Repository(
             normalized.id
         }
         recordMerchantMemory(normalized, isNew = t.id == 0L)
+        if (normalized.baseCurrency == null) requestRateSync()
         id
     }
 
@@ -401,8 +425,225 @@ class Repository(
 
     fun observeOpenPendingCount(): Flow<Int> = db.pending().observeOpenCount()
 
+    // ---------- 汇率（每笔按发生当天锁定） ----------
+
+    val exchangeRates get() = db.exchangeRates()
+
+    private val syncMutex = Mutex()
+    @Volatile private var lastSyncAttempt = 0L
+
+    private fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone()).toLocalDate()
+
+    private fun ExchangeRate.toFx(): FxRate? {
+        val r = Fx.parseRate(rate) ?: return null
+        val d = runCatching { LocalDate.parse(date) }.getOrNull() ?: return null
+        return FxRate(d, base, quote, r, isManual)
+    }
+
+    private suspend fun rateBook(): RateBook = RateBook(db.exchangeRates().all().mapNotNull { it.toFx() })
+
+    private suspend fun rateBookAround(day: LocalDate): RateBook {
+        val pad = RateBook.LOOKBACK_DAYS + 1
+        return RateBook(db.exchangeRates().around(day.minusDays(pad).toString(), day.plusDays(pad).toString()).mapNotNull { it.toFx() })
+    }
+
+    /** 这一天 1 [currency] 折合多少主币种（界面上显示参考汇率用）；查不到返回 null */
+    suspend fun rateFor(currency: String, day: LocalDate): BigDecimal? =
+        rateBookAround(day).rate(currency, settings.baseCurrency, day)
+
+    /**
+     * 存交易前按发生当天锁汇率（同币种记 1）。查不到汇率就先空着，[lockMissingRates] 取到汇率后补上。
+     * 每次保存都按当天重新查：改了日期或币种，汇率跟着变；没改的话查出来还是同一个数。
+     */
+    private suspend fun withLockedRate(t: TransactionEntity): TransactionEntity {
+        val base = settings.baseCurrency
+        if (t.currency.equals(base, ignoreCase = true)) return t.copy(rateToBase = "1", baseCurrency = base)
+        val day = dayOf(t.occurredAt)
+        val r = rateBookAround(day).rate(t.currency, base, day)
+        return if (r != null) t.copy(rateToBase = Fx.rateString(r), baseCurrency = base)
+        else t.copy(rateToBase = null, baseCurrency = null)
+    }
+
+    /** 还没折算到当前主币种的交易数（设置页、账单页提示用） */
+    fun observeUnlockedCount(): Flow<Int> = db.transactions().observeUnlockedCount(settings.baseCurrency)
+
+    /** 给没锁汇率的交易补上（已经锁好的不动）。返回补了几笔。 */
+    suspend fun lockMissingRates(): Int {
+        val base = settings.baseCurrency
+        val todo = db.transactions().unlocked(base)
+        if (todo.isEmpty()) return 0
+        val book = rateBook()
+        var n = 0
+        db.withTransaction {
+            todo.forEach { t ->
+                val r = book.rate(t.currency, base, dayOf(t.occurredAt))
+                if (r != null) {
+                    db.transactions().setRate(t.id, Fx.rateString(r), base)
+                    n++
+                } else if (t.rateToBase != null) {
+                    // 锁的是以前的主币种：清掉，免得被当成现在的主币种
+                    db.transactions().setRate(t.id, null, null)
+                }
+            }
+        }
+        return n
+    }
+
+    /** 按现在的汇率表把所有交易重新锁一遍（换了主币种、改了手填汇率后用）。返回锁上的笔数。 */
+    suspend fun relockAllRates(): Int {
+        val base = settings.baseCurrency
+        val book = rateBook()
+        var n = 0
+        db.withTransaction {
+            db.transactions().all().forEach { t ->
+                val r = if (t.currency.equals(base, true)) BigDecimal.ONE else book.rate(t.currency, base, dayOf(t.occurredAt))
+                db.transactions().setRate(t.id, r?.let { Fx.rateString(it) }, if (r != null) base else null)
+                if (r != null) n++
+            }
+        }
+        return n
+    }
+
+    /** 换主币种：所有交易按新主币种重新锁汇率，再去取缺的汇率 */
+    suspend fun changeBaseCurrency(code: String) {
+        val c = code.trim().uppercase()
+        if (c == settings.baseCurrency) return
+        settings.setBaseCurrency(c)
+        relockAllRates()
+        requestRateSync(force = true)
+    }
+
+    /** 手填汇率：[date] 起 1 [base] = [rate] [quote] */
+    suspend fun saveManualRate(date: LocalDate, base: String, quote: String, rate: BigDecimal) {
+        db.exchangeRates().upsert(listOf(
+            ExchangeRate(date.toString(), base.trim().uppercase(), quote.trim().uppercase(), Fx.rateString(rate), isManual = true),
+        ))
+        lockMissingRates()
+    }
+
+    suspend fun deleteManualRate(r: ExchangeRate) {
+        db.exchangeRates().deleteManual(r.date, r.base, r.quote)
+    }
+
+    /** 在后台同步汇率（不等结果） */
+    fun requestRateSync(force: Boolean = false) {
+        scope?.launch { syncRates(force) }
+    }
+
+    /**
+     * 联网开着时：缺哪些天的汇率就取哪些天（最近几天没有更新也取一次），然后补锁交易。
+     * 联网关着时只补锁（用手填汇率）。几分钟内重复调用会跳过联网，除非 [force]。
+     */
+    suspend fun syncRates(force: Boolean = false, today: LocalDate = LocalDate.now(zone())): FxSyncResult = syncMutex.withLock {
+        var fetched = 0
+        var error: String? = null
+        val now = System.currentTimeMillis()
+        if (settings.fxOnline.value && (force || now - lastSyncAttempt > SYNC_THROTTLE_MILLIS)) {
+            lastSyncAttempt = now
+            val plan = ratePlan(today)
+            if (plan != null) {
+                try {
+                    val rows = withContext(Dispatchers.IO) { fetcher.fetch(plan.first, plan.second, plan.third) }
+                    db.exchangeRates().upsert(rows.map {
+                        ExchangeRate(it.date.toString(), it.base, it.quote, Fx.rateString(it.rate), isManual = false, updatedAt = now)
+                    })
+                    fetched = rows.size
+                    settings.setFxStatus(FxStatus(now, null))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = e.message ?: e.javaClass.simpleName
+                    settings.setFxStatus(settings.fxStatus.value.copy(error = error))
+                }
+            }
+        }
+        FxSyncResult(fetched, lockMissingRates(), error)
+    }
+
+    /** 要取的日期范围和币种；不用取返回 null */
+    private suspend fun ratePlan(today: LocalDate): Triple<LocalDate, LocalDate, Set<String>>? {
+        val base = settings.baseCurrency.uppercase()
+        if (base !in Fx.ECB_CURRENCIES) return null
+        val used = (db.transactions().currencies() + db.accounts().active().map { it.currency } + base)
+            .map { it.uppercase() }.toSet()
+        val symbols = used.filter { it in Fx.ECB_CURRENCIES && it != RateBook.EUR }.toSet()
+        if (used.size <= 1 || symbols.isEmpty()) return null
+        val book = rateBook()
+        val missingDays = db.transactions().unlocked(base)
+            .filter { it.currency.uppercase() in Fx.ECB_CURRENCIES }
+            .filter { book.rate(it.currency, base, dayOf(it.occurredAt)) == null }
+            .map { t -> dayOf(t.occurredAt).let { if (it.isAfter(today)) today else it } }
+        val stale = symbols.any { c -> book.latestFetchedDate(c)?.isBefore(today.minusDays(STALE_DAYS)) ?: true }
+        if (missingDays.isEmpty() && !stale) return null
+        val from = (missingDays.minByOrNull { it.toEpochDay() } ?: today).minusDays(RateBook.LOOKBACK_DAYS)
+        val start = if (from.isBefore(ECB_FIRST_DAY)) ECB_FIRST_DAY else from
+        val end = if (stale || missingDays.isEmpty()) today else missingDays.maxBy { it.toEpochDay() }
+        return Triple(start, end, symbols)
+    }
+
+    // ---------- 分类管理 ----------
+
+    fun observeAllCategories(): Flow<List<Category>> = db.categories().observeAll()
+
+    /** 新分类放在同级最后；改名、换图标直接更新 */
+    suspend fun saveCategory(c: Category): Long = db.withTransaction {
+        val name = c.name.trim()
+        require(name.isNotEmpty()) { "分类名不能为空" }
+        val icon = c.icon?.trim()?.takeIf { it.isNotEmpty() }
+        if (c.id == 0L) {
+            val order = (db.categories().all().filter { it.kind == c.kind && it.parentId == c.parentId }
+                .maxOfOrNull { it.sortOrder } ?: -1) + 1
+            db.categories().insert(c.copy(name = name, icon = icon, sortOrder = order))
+        } else {
+            db.categories().update(c.copy(name = name, icon = icon))
+            c.id
+        }
+    }
+
+    enum class CategoryRemoval { DELETED, ARCHIVED }
+
+    /** 没用过、也没有子分类的直接删；否则归档（连同子分类），历史账单里还看得到名字 */
+    suspend fun removeCategory(c: Category): CategoryRemoval = db.withTransaction {
+        if (db.categories().transactionCount(c.id) == 0 && db.categories().childCount(c.id) == 0) {
+            db.categories().delete(c.id)
+            CategoryRemoval.DELETED
+        } else {
+            db.categories().all().filter { it.id == c.id || it.parentId == c.id }
+                .forEach { db.categories().update(it.copy(archived = true)) }
+            CategoryRemoval.ARCHIVED
+        }
+    }
+
+    /** 恢复归档的分类（上级也归档了的话一起恢复） */
+    suspend fun restoreCategory(c: Category) = db.withTransaction {
+        db.categories().update(c.copy(archived = false))
+        c.parentId?.let { pid -> db.categories().get(pid)?.takeIf { it.archived }?.let { db.categories().update(it.copy(archived = false)) } }
+    }
+
+    /** 在同级（未归档的）里上移 / 下移一位 */
+    suspend fun moveCategory(c: Category, up: Boolean) = db.withTransaction {
+        val siblings = db.categories().all()
+            .filter { it.kind == c.kind && it.parentId == c.parentId && !it.archived }
+            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            .toMutableList()
+        val i = siblings.indexOfFirst { it.id == c.id }
+        val j = if (up) i - 1 else i + 1
+        if (i < 0 || j !in siblings.indices) return@withTransaction
+        val tmp = siblings[i]; siblings[i] = siblings[j]; siblings[j] = tmp
+        siblings.forEachIndexed { k, s -> if (s.sortOrder != k) db.categories().update(s.copy(sortOrder = k)) }
+    }
+
     private companion object {
         /** 同一条通知（同 key 同内容）在这段时间内重复推送就不再存 */
         const val REPOST_WINDOW_MILLIS = 30 * 60_000L
+
+        /** 自动同步汇率最多这么久联网一次（手动点「立即更新」不受限） */
+        const val SYNC_THROTTLE_MILLIS = 10 * 60_000L
+
+        /** 最新的联网汇率比今天早这么多天就再取一次（周末加节假日最多隔 3~4 天） */
+        const val STALE_DAYS = 3L
+
+        /** 欧洲央行参考汇率最早的一天 */
+        val ECB_FIRST_DAY: LocalDate = LocalDate.of(1999, 1, 4)
     }
 }

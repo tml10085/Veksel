@@ -40,6 +40,22 @@ data class Category(
     val parentId: Long? = null,
     val sortOrder: Int = 0,
     val archived: Boolean = false,
+    /** 自选图标（一个 emoji）；空的话按名字找默认图标 */
+    val icon: String? = null,
+)
+
+/**
+ * 汇率：1 [base] = [rate] [quote]（十进制字符串），[date] 这天有效（yyyy-MM-dd）。
+ * 联网取的是欧洲央行参考汇率（base 都是 EUR）；[isManual] 的是用户手填的。
+ */
+@Entity(tableName = "exchange_rates", primaryKeys = ["date", "base", "quote", "isManual"])
+data class ExchangeRate(
+    val date: String,
+    val base: String,
+    val quote: String,
+    val rate: String,
+    val isManual: Boolean,
+    val updatedAt: Long = System.currentTimeMillis(),
 )
 
 @Entity(
@@ -224,4 +240,9 @@ data class TransactionRow(
     val origin: TxOrigin,
     val accountName: String,
     val categoryName: String?,
+    val accountId: Long,
+    val categoryId: Long?,
+    val rateToBase: String?,
+    val baseCurrency: String?,
+    val categoryIcon: String?,
 )

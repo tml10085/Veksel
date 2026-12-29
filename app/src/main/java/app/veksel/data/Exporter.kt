@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
 /**
  * 导出备份。**不带通知原文**（raw_captures）：原文里可能有余额、卡号、聊天内容，备份文件又容易被随手分享。
  *
- * - JSON：完整备份（账户、分类、交易、商户记忆、卡→账户记忆、待确认），以后做导入用；
+ * - JSON：完整备份（账户、分类、交易、商户记忆、卡→账户记忆、待确认、手填汇率），以后做导入用；
  * - CSV：给表格软件看的交易流水（UTF-8 带 BOM，Excel 直接打开不乱码）。
  */
 class Exporter(private val db: AppDatabase) {
@@ -31,6 +31,11 @@ class Exporter(private val db: AppDatabase) {
             JSONObject()
                 .put("id", c.id).put("name", c.name).put("kind", c.kind.name)
                 .putOpt("parentId", c.parentId).put("sortOrder", c.sortOrder).put("archived", c.archived)
+                .putOpt("icon", c.icon)
+        })
+        // 只带手填的汇率：联网取的是公开数据，随时能重新取；每笔交易锁定的汇率已经在交易里
+        root.put("manualRates", db.exchangeRates().all().filter { it.isManual }.toJsonArray { r ->
+            JSONObject().put("date", r.date).put("base", r.base).put("quote", r.quote).put("rate", r.rate)
         })
         root.put("transactions", db.transactions().all().toJsonArray { t ->
             JSONObject()
@@ -101,7 +106,8 @@ class Exporter(private val db: AppDatabase) {
     }
 
     companion object {
-        const val FORMAT_VERSION = 1
+        /** 2：分类加 icon，加 manualRates */
+        const val FORMAT_VERSION = 2
 
         val CSV_HEADER = listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源")
 
