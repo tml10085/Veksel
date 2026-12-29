@@ -3,6 +3,7 @@ package app.veksel.core
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -58,6 +59,15 @@ class SampleNotificationsTest {
         for (r in rules.filter { it.patterns.isNotEmpty() }) {
             assertTrue("规则 ${r.id} 没有任何样本（samples/notifications/${r.id}/）", r.packages.any { it in sampled })
         }
+    }
+
+    /** 微信包名下大部分是聊天：只有标题就是「微信支付」的通知才保存，聊天里提到这四个字也不存 */
+    @Test fun wechatChatsAreNotStored() {
+        val pkg = "com.tencent.mm"
+        assertTrue(engine.shouldCapture(NotificationText(pkg, "微信支付", "已支付¥123.00")))
+        assertFalse(engine.shouldCapture(NotificationText(pkg, "张三", "我用微信支付给你转了")))
+        assertFalse(engine.shouldCapture(NotificationText(pkg, "家人群", "李四: 微信支付好了")))
+        assertFalse(engine.shouldCapture(NotificationText(pkg, "张三", null, "微信支付\n已支付¥123.00")))
     }
 
     @Test fun samplesParseAsExpected() {

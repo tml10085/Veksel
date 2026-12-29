@@ -2,9 +2,9 @@
   "id": "wechat",
   "name": "微信支付",
   "packages": ["com.tencent.mm"],
-  "version": 2,
-  "notes": "v2：按 samples/notifications/wechat/ 的样本写（1 条：标题「微信支付」，正文「已支付¥金额」，没有商户名）。微信支付经常不推系统通知，要靠月底导入账单补。全角 ￥ 没有样本，只是一并接受。",
-  "captureIf": "微信支付",
+  "version": 3,
+  "notes": "v3：captureIf 只认标题就是「微信支付」的通知（之前只要标题或正文里有这四个字就会存，聊天里提到微信支付也会被存进数据库）。v2：按 samples/notifications/wechat/ 的样本写（1 条：标题「微信支付」，正文「已支付¥金额」，没有商户名）。微信支付经常不推系统通知，要靠月底导入账单补。全角 ￥ 没有样本，只是一并接受。",
+  "captureIf": "^微信支付\\n",
   "patterns": [
     {
       "id": "paid",
