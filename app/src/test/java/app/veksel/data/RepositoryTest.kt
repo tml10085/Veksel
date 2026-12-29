@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.veksel.core.Direction
 import app.veksel.core.NotificationText
 import app.veksel.core.Pattern
 import app.veksel.core.SourceRules
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,6 +42,11 @@ class RepositoryTest {
         id = "wallet", name = "Wallet", packages = listOf("com.example.wallet"),
         patterns = listOf(Pattern(id = "pay", regex = """(?<merchant>.+)\n(?<currency>[A-Z]{3}) (?<amount>[0-9.,]+)""")),
     )
+    /** 一个钱包 app 里绑了多张卡：通知里带卡名 */
+    private val cardWallet = SourceRules(
+        id = "gw", name = "CardWallet", packages = listOf("com.example.gw"),
+        patterns = listOf(Pattern(id = "spent", regex = """(?<merchant>.+)\n(?<card>.+?) spent (?<currency>[A-Z]{3}) (?<amount>[0-9.,]+)""")),
+    )
     private val chat = SourceRules(id = "chat", name = "Chat", packages = listOf("com.example.chat"), captureIf = "Payment")
 
     private val t0 = 1_700_000_000_000L
@@ -48,7 +55,7 @@ class RepositoryTest {
         ctx = ApplicationProvider.getApplicationContext()
         ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
         db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
-        repo = Repository(db, Settings(ctx), RuleStore(listOf(bank, wallet, chat)))
+        repo = Repository(db, Settings(ctx), RuleStore(listOf(bank, wallet, cardWallet, chat)))
     }
 
     @After fun tearDown() = db.close()
@@ -317,6 +324,83 @@ class RepositoryTest {
     @Test fun reparseDoesNotCreateSecondPending() = runTest {
         val out = post("com.example.bank", "Bank", "Paid 1,00 DKK at X", t0)!!
         assertNull(repo.reparse(out.captureId)!!.created)
+    }
+
+    @Test fun unmatchedWatchedNotificationBecomesPendingThatNeedsReview() = runTest {
+        db.accounts().insert(Account(name = "Bank DKK", currency = "DKK", sourceIds = "bank"))
+        val out = post("com.example.bank", "Bank", "Refund 12,00 DKK from Netto", t0)!!
+        assertEquals(CaptureStatus.NO_MATCH, db.rawCaptures().get(out.captureId)!!.status)
+        val p = out.created!!
+        assertTrue(p.needsReview)
+        assertEquals(1_200L, p.amountMinor)
+        assertEquals("DKK", p.currency)
+        assertEquals(TxKind.INCOME, p.kind)
+        assertNull(p.merchant)
+        // 兜底猜的不能一键记账，必须点开核对
+        assertNull(repo.quickConfirm(p.id))
+        assertEquals(PendingStatus.PENDING, db.pending().get(p.id)!!.status)
+        // 有待确认的就不出现在「没认出来的通知」里
+        assertTrue(repo.observeUnrecognized().first().isEmpty())
+    }
+
+    @Test fun unmatchedNotificationWithoutSingleAmountIsListedAsUnrecognized() = runTest {
+        val out = post("com.example.bank", "Bank", "Paid? balance 100,00 DKK, charge 12,00 DKK", t0)!!
+        assertNull(out.created)
+        // 时间用当前时间附近的，observeUnrecognized 只看最近 7 天
+        val recent = repo.capture(NotificationText("com.example.bank", "Bank", "Card blocked"), "k", null,
+            postedAt = System.currentTimeMillis(), receivedAt = System.currentTimeMillis())!!
+        assertEquals(listOf(recent.captureId), repo.observeUnrecognized().first().map { it.id })
+        repo.dismissUnrecognized(recent.captureId)
+        assertTrue(repo.observeUnrecognized().first().isEmpty())
+    }
+
+    @Test fun reparseReplacesGuessWhenRuleNowMatches() = runTest {
+        val out = post("com.example.bank", "Bank", "Refund 12,00 DKK from Netto", t0)!!
+        val guess = out.created!!
+        val refund = Pattern(id = "refund", direction = Direction.INCOME,
+            regex = """Refund (?<amount>[0-9.,]+) (?<currency>[A-Z]{3}) from (?<merchant>.+)""")
+        val newRepo = Repository(db, Settings(ctx), RuleStore(listOf(bank.copy(patterns = bank.patterns + refund))))
+        val upgraded = newRepo.reparse(out.captureId)!!.created!!
+        assertEquals(guess.id, upgraded.id)
+        assertFalse(upgraded.needsReview)
+        assertEquals("refund", upgraded.patternId)
+        assertEquals("Netto", upgraded.merchant)
+        assertEquals(1, db.pending().forCapture(out.captureId).size)
+        assertEquals(CaptureStatus.PARSED, db.rawCaptures().get(out.captureId)!!.status)
+    }
+
+    @Test fun newCardAsksForAccountOnceThenIsRemembered() = runTest {
+        // 绑定了来源的账户也不直接用：同一个钱包里可能有好几张卡
+        db.accounts().insert(Account(name = "其他卡", currency = "DKK", sourceIds = "gw"))
+        val revolut = db.accounts().insert(Account(name = "Revolut", currency = "DKK"))
+        val first = post("com.example.gw", null, "Netto\nRevolut ••1234 spent DKK 80.00", t0)!!.created!!
+        assertEquals("Revolut ••1234", first.card)
+        assertNull(repo.defaultAccountFor(first))
+        assertNull(repo.quickConfirm(first.id))
+
+        repo.confirm(first, TransactionEntity(kind = TxKind.EXPENSE, amountMinor = 8_000, currency = "DKK",
+            accountId = revolut, merchant = "Netto", occurredAt = t0))
+        assertEquals(revolut, db.cardAccounts().find("gw", "Revolut ••1234")!!.accountId)
+
+        val second = post("com.example.gw", null, "Lidl\nRevolut ••1234 spent DKK 20.00", t0 + 3_600_000)!!.created!!
+        assertEquals(revolut, repo.defaultAccountFor(second)?.id)
+        val txId = repo.quickConfirm(second.id)!!
+        assertEquals(revolut, db.transactions().get(txId)!!.accountId)
+        assertEquals(1, db.cardAccounts().all().size)
+
+        // 解除后又要重新选
+        repo.forgetCard(db.cardAccounts().all().single().id)
+        val third = post("com.example.gw", null, "Føtex\nRevolut ••1234 spent DKK 5.00", t0 + 7_200_000)!!.created!!
+        assertNull(repo.defaultAccountFor(third))
+    }
+
+    @Test fun merchantMemoryIgnoresStoreNumber() = runTest {
+        val acc = db.accounts().insert(Account(name = "Revolut", currency = "DKK"))
+        val groceries = db.categories().insert(Category(name = "超市", kind = TxKind.EXPENSE))
+        repo.saveTransaction(TransactionEntity(kind = TxKind.EXPENSE, amountMinor = 5_000, currency = "DKK",
+            accountId = acc, categoryId = groceries, merchant = "NETTO 7103 CORT", occurredAt = t0))
+        assertEquals(groceries, repo.suggestForMerchant("Netto", TxKind.EXPENSE).category?.id)
+        assertEquals(groceries, repo.suggestForMerchant("Netto 4410", TxKind.EXPENSE).category?.id)
     }
 
     @Test fun accountCurrencyLockedOnceUsed() = runTest {

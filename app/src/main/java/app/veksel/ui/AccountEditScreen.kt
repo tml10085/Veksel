@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -28,12 +29,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -102,6 +105,18 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
                         onClick = { sources = (if (s.id in selected) selected - s.id else selected + s.id).sorted().joinToString(",") },
                         label = { Text(s.name) },
                     )
+                }
+            }
+            if (id != 0L) {
+                val cards by remember(id) { repo.observeCardsFor(id) }.collectAsState(initial = emptyList())
+                if (cards.isNotEmpty()) {
+                    Text("记住的卡：这些卡的付款会自动记到这个账户", style = MaterialTheme.typography.bodyMedium)
+                    cards.forEach { c ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${repo.rules.sourceName(c.sourceId)} · ${c.card}", Modifier.weight(1f))
+                            TextButton(onClick = { scope.launch { repo.forgetCard(c.id) } }) { Text("解除") }
+                        }
+                    }
                 }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

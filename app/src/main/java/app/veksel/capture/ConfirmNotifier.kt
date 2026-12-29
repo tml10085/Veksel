@@ -15,6 +15,7 @@ import app.veksel.R
 import app.veksel.core.Money
 import app.veksel.data.PendingTransaction
 import app.veksel.data.TxKind
+import app.veksel.data.needsReview
 import app.veksel.ui.MainActivity
 import app.veksel.vekselApp
 
@@ -42,13 +43,15 @@ class ConfirmNotifier(private val context: Context) {
         val account = repo.defaultAccountFor(p)
         val category = repo.defaultCategoryFor(p)
         val sign = if (p.kind == TxKind.EXPENSE) "支出" else "收入"
-        val title = "${repo.rules.sourceName(p.sourceId)} $sign ${Money.format(p.amountMinor, p.currency)} ${p.currency}"
+        val guessed = if (p.needsReview) "（没认出来，请核对）" else ""
+        val title = "${repo.rules.sourceName(p.sourceId)} $sign ${Money.format(p.amountMinor, p.currency)} ${p.currency}$guessed"
         val lines = buildList {
+            if (p.needsReview) add("规则没认出这条通知，金额是从原文里找的，请点「修改」核对")
             p.merchant?.let { add(it) }
-            val target = if (account != null) {
-                "记到：${account.name}" + (category?.let { " · ${it.name}" } ?: "")
-            } else {
-                "没有绑定这个来源的账户，请点「修改」选择"
+            val target = when {
+                account != null -> "记到：${account.name}" + (category?.let { " · ${it.name}" } ?: "")
+                p.card != null -> "新卡 ${p.card}：请点「修改」选一次账户，以后自动记住"
+                else -> "没有绑定这个来源的账户，请点「修改」选择"
             }
             add(target)
             if (p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null) add("⚠ 可能和另一笔重复")
@@ -67,7 +70,7 @@ class ConfirmNotifier(private val context: Context) {
             .setWhen(p.occurredAt)
             .setShowWhen(true)
 
-        if (account != null) builder.addAction(0, "记一笔", broadcast(p.id, ACTION_CONFIRM, REQ_CONFIRM))
+        if (account != null && !p.needsReview) builder.addAction(0, "记一笔", broadcast(p.id, ACTION_CONFIRM, REQ_CONFIRM))
         builder.addAction(0, "修改", edit)
         builder.addAction(0, "忽略", broadcast(p.id, ACTION_DISMISS, REQ_DISMISS))
 

@@ -3,6 +3,7 @@ package app.veksel.data
 import androidx.room.withTransaction
 import app.veksel.core.Direction
 import app.veksel.core.Duplicates
+import app.veksel.core.FallbackExtractor
 import app.veksel.core.MerchantMemoryKey
 import app.veksel.core.NotificationText
 import app.veksel.core.ParseResult
@@ -136,20 +137,52 @@ class Repository(
             )
             val rawId = db.rawCaptures().insert(raw)
             if (watched) settings.lastCaptureAt = receivedAt
-            val created = (result as? ParseResult.Parsed)?.let { createPending(rawId, it, postedAt) }
+            val created = (if (watched) parsedOrFallback(n, result) else null)?.let { createPending(rawId, it, postedAt) }
             CaptureOutcome(rawId, created)
         }
     }
 
-    /** 改了规则以后，对一条旧通知重新解析。已经有待确认/已入账的不会重复生成。 */
+    /**
+     * 规则认出来就用规则的结果；规则没匹配上（或匹配了但读不出金额）时，用兜底在原文里找唯一一个「币种 + 金额」。
+     * 兜底的结果 patternId 是 [FallbackExtractor.PATTERN_ID]，待确认里会标成「请核对」。
+     */
+    private fun parsedOrFallback(n: NotificationText, result: ParseResult): ParseResult.Parsed? {
+        if (result is ParseResult.Parsed) return result
+        val sourceId = when (result) {
+            is ParseResult.NoMatch -> result.sourceId
+            is ParseResult.Failed -> result.sourceId
+            else -> return null // 规则明确说不是交易（Ignored），或者不在白名单
+        }
+        val version = rules.sources.firstOrNull { it.id == sourceId }?.version ?: 0
+        return FallbackExtractor.extract(n, sourceId, version)?.let { ParseResult.Parsed(it) }
+    }
+
+    /**
+     * 改了规则以后，对一条旧通知重新解析。已经有待确认/已入账的不会重复生成；
+     * 但如果之前是兜底猜的、还没处理，现在规则认出来了，就把那条待确认换成规则的结果（作为 created 返回，重新发确认通知）。
+     */
     suspend fun reparse(rawId: Long): CaptureOutcome? = db.withTransaction {
         val raw = db.rawCaptures().get(rawId) ?: return@withTransaction null
         val n = NotificationText(raw.packageName, raw.title, raw.text, raw.bigText)
         val result = rules.engine.parse(n)
         val (status, sourceId, detail) = describe(result)
         db.rawCaptures().update(raw.copy(status = status, sourceId = sourceId ?: raw.sourceId, detail = detail))
-        val already = db.pending().forCapture(rawId).isNotEmpty()
-        val created = if (!already) (result as? ParseResult.Parsed)?.let { createPending(rawId, it, raw.postedAt) } else null
+        val existing = db.pending().forCapture(rawId)
+        val created = if (existing.isEmpty()) {
+            parsedOrFallback(n, result)?.let { createPending(rawId, it, raw.postedAt) }
+        } else {
+            val guessed = existing.firstOrNull { it.status == PendingStatus.PENDING && it.needsReview }
+            val tx = (result as? ParseResult.Parsed)?.tx
+            if (guessed != null && tx != null) {
+                val updated = guessed.copy(
+                    sourceId = tx.sourceId, patternId = tx.patternId, ruleVersion = tx.ruleVersion,
+                    kind = if (tx.direction == Direction.INCOME) TxKind.INCOME else TxKind.EXPENSE,
+                    amountMinor = tx.amountMinor, currency = tx.currency, merchant = tx.merchant, card = tx.card,
+                )
+                db.pending().update(updated)
+                updated
+            } else null
+        }
         CaptureOutcome(rawId, created)
     }
 
@@ -187,6 +220,7 @@ class Repository(
             amountMinor = tx.amountMinor,
             currency = tx.currency,
             merchant = tx.merchant,
+            card = tx.card,
             occurredAt = time,
             possibleDuplicateTxId = txDup?.id,
             possibleDuplicatePendingId = pendingDup?.id,
@@ -202,7 +236,14 @@ class Repository(
      * 都没有就返回 null（这时只能打开 app 手动选）。
      */
     suspend fun defaultAccountFor(p: PendingTransaction): Account? {
-        val bound = db.accounts().active().filter { p.sourceId in it.sources() }
+        val active = db.accounts().active()
+        // 带卡的（一个钱包 app 里有多张卡）：只认这张卡记住的账户。没记住过的新卡返回 null，
+        // 要用户在「修改」里选一次，确认后自动记住（见 [confirm]）。
+        p.card?.let { card ->
+            val remembered = db.cardAccounts().find(p.sourceId, card) ?: return null
+            return active.firstOrNull { it.id == remembered.accountId }
+        }
+        val bound = active.filter { p.sourceId in it.sources() }
         bound.firstOrNull { it.currency == p.currency }?.let { return it }
         suggestForMerchant(p.merchant, p.kind, p.sourceId, p.currency).account?.let { return it }
         return bound.firstOrNull()
@@ -212,10 +253,13 @@ class Repository(
     suspend fun defaultCategoryFor(p: PendingTransaction): Category? =
         suggestForMerchant(p.merchant, p.kind, p.sourceId, p.currency).category
 
-    /** 直接按识别结果入账（通知上的「记一笔」）。没有默认账户时返回 null。 */
+    /**
+     * 直接按识别结果入账（通知上的「记一笔」）。没有默认账户、或者金额是兜底猜的（要先核对）时返回 null。
+     */
     suspend fun quickConfirm(pendingId: Long): Long? {
         val p = db.pending().get(pendingId) ?: return null
         if (p.status != PendingStatus.PENDING) return p.transactionId
+        if (p.needsReview) return null
         val account = defaultAccountFor(p) ?: return null
         val category = defaultCategoryFor(p)
         return confirm(p, TransactionEntity(
@@ -245,8 +289,23 @@ class Repository(
         val id = db.transactions().insert(normalized)
         db.pending().update(p.copy(status = PendingStatus.CONFIRMED, transactionId = id))
         recordMerchantMemory(normalized)
+        // 记住这张卡记到哪个账户；下次同一张卡直接用
+        if (p.card != null && normalized.kind != TxKind.TRANSFER) {
+            db.cardAccounts().upsert(CardAccount(sourceId = p.sourceId, card = p.card, accountId = normalized.accountId))
+        }
         id
     }
+
+    /** 某个账户记住了哪些卡（账户编辑页显示，可以解除） */
+    fun observeCardsFor(accountId: Long): Flow<List<CardAccount>> = db.cardAccounts().observeForAccount(accountId)
+
+    suspend fun forgetCard(id: Long) = db.cardAccounts().delete(id)
+
+    /** 待确认页「没认出来的通知」：最近 [days] 天 */
+    fun observeUnrecognized(days: Int = 7): Flow<List<RawCapture>> =
+        db.rawCaptures().observeUnrecognized(System.currentTimeMillis() - days * 24 * 60 * 60_000L)
+
+    suspend fun dismissUnrecognized(rawId: Long) = db.rawCaptures().dismiss(rawId)
 
     suspend fun dismiss(pendingId: Long) {
         val p = db.pending().get(pendingId) ?: return

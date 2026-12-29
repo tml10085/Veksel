@@ -167,7 +167,7 @@ private fun Field(label: String, value: String?) {
 private val prettyJson = Json { prettyPrint = true }
 
 /** 生成 samples/notifications/ 用的样本格式（expect 留空，写规则时再填） */
-private fun sampleJson(r: RawCapture): String = prettyJson.encodeToString(
+internal fun sampleJson(r: RawCapture): String = prettyJson.encodeToString(
     kotlinx.serialization.json.JsonObject.serializer(),
     buildJsonObject {
         put("packageName", r.packageName)
@@ -179,7 +179,7 @@ private fun sampleJson(r: RawCapture): String = prettyJson.encodeToString(
     },
 )
 
-private fun copy(context: Context, text: String) {
+internal fun copy(context: Context, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java)
     cm.setPrimaryClip(ClipData.newPlainText("Veksel 样本", text))
     Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
