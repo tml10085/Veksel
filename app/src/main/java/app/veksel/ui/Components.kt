@@ -44,6 +44,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.veksel.core.Money
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurDefaults
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import app.veksel.data.TxKind
 
 // ---------------------------------------------------------------- 尺寸
@@ -347,11 +352,22 @@ fun BottomScrim(modifier: Modifier = Modifier) {
 /**
  * 悬浮胶囊底栏：左右底部留空，页面底色的半透明背景，很淡的白色内描边，又大又淡的阴影（深色模式不加阴影）。
  * 选中项是主色约 10% 的色块。
+ *
+ * [haze] 不为空时背景是毛玻璃（把下面用 hazeSource 标记的页面模糊后透出来），底色约 65% 透明；
+ * Android 11 及以下或系统不支持模糊时，退回约 90% 的半透明底色。
  */
 @Composable
-fun VFloatingNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun VFloatingNavBar(
+    items: List<NavItem>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    haze: HazeState? = null,
+) {
     val c = V.colors
     val shape = RoundedCornerShape(50)
+    val blur = haze != null && HazeBlurDefaults.isBlurEnabledByDefault()
+    val navBg = if (blur) c.navBg.copy(alpha = 0.66f) else c.navBg
     Row(
         modifier
             .navigationBarsPadding()
@@ -363,7 +379,16 @@ fun VFloatingNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit
                 else Modifier,
             )
             .clip(shape)
-            .background(c.navBg)
+            .then(
+                if (blur) Modifier.hazeBlur(
+                    input = HazeInput.Sources(haze!!),
+                    style = HazeBlurStyle {
+                        blurRadius(20.dp)
+                        noiseFactor(0f)
+                    },
+                ) else Modifier,
+            )
+            .background(navBg)
             .border(0.6.dp, c.navStroke, shape)
             .padding(horizontal = 5.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,

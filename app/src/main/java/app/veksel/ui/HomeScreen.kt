@@ -34,6 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.veksel.vekselApp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 
 /** 底栏三个标签：账单 / 账户 / 我的。待确认并入账单页顶部的横幅。 */
@@ -50,8 +52,11 @@ fun HomeScreen(nav: NavState) {
     val pendingCount by remember { repo.observeOpenPendingCount() }.collectAsState(initial = 0)
     val tab = nav.tab.intValue.coerceIn(TAB_BILLS, TAB_ME)
     var showPending by rememberSaveable { mutableStateOf(false) }
+    val haze = rememberHazeState()
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
+        // 页面内容标记为毛玻璃的来源，底栏把它模糊后透出来
+        Box(Modifier.fillMaxSize().background(c.bg).hazeSource(haze)) {
         when (tab) {
             TAB_BILLS -> TransactionsTab(
                 onOpen = { nav.push(Route.EditTx(txId = it)) },
@@ -64,6 +69,7 @@ fun HomeScreen(nav: NavState) {
                 onAdd = { nav.push(Route.EditAccount()) },
             )
             else -> SettingsTab(onDebug = { nav.push(Route.Debug) })
+        }
         }
 
         BottomScrim(Modifier.align(Alignment.BottomCenter))
@@ -86,6 +92,7 @@ fun HomeScreen(nav: NavState) {
             selected = tab,
             onSelect = { nav.tab.intValue = it },
             modifier = Modifier.align(Alignment.BottomCenter),
+            haze = haze,
         )
     }
 
