@@ -2,7 +2,14 @@
   "id": "revolut",
   "name": "Revolut",
   "packages": ["com.revolut.revolut"],
-  "version": 1,
-  "notes": "还没有规则：等 samples/notifications/revolut/ 的真实样本。",
-  "patterns": []
+  "version": 2,
+  "notes": "v2：按 samples/notifications/revolut/ 的样本写（1 条刷卡消费：标题是商户，正文「<类别 emoji> You spent DKK29」，下一行是余额）。币种代码在金额前、不空格；千位逗号、小数点（DKK1,234.10）。消费金额样本是 DKK29（打码后），整数金额是否带 .00 待确认，规则两种都接受。外币、退款、转账还没有样本。",
+  "patterns": [
+    {
+      "id": "card-spent",
+      "direction": "expense",
+      "regex": "^(?<merchant>[^\\n]+)\\n[^\\n]*?\\bYou spent (?<currency>[A-Z]{3}) ?(?<amount>[0-9][0-9,]*(?:\\.[0-9]{1,2})?)(?![0-9])",
+      "decimalSeparator": "DOT"
+    }
+  ]
 }

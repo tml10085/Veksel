@@ -1,0 +1,13 @@
+{
+  "packageName": "com.revolut.revolut",
+  "title": "Netto",
+  "text": "🛒 You spent DKK29\nDKK balance: DKK1,234.10",
+  "bigText": "🛒 You spent DKK29\nDKK balance: DKK1,234.10",
+  "expect": {
+    "amount": "29",
+    "currency": "DKK",
+    "merchant": "Netto",
+    "direction": "expense"
+  },
+  "note": "收到于 2026-12-29 08:11:53；金额已打码。商户在标题，开头的 emoji 是消费类别，余额是两位小数（DKK1,234.10，打码时原样本少写了一个 0，按用户说明改回）。"
+}
