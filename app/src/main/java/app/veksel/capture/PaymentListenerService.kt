@@ -36,15 +36,16 @@ class PaymentListenerService : NotificationListenerService() {
     private fun handle(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName) return
         val n = sbn.notification ?: return
-        // 分组摘要只是把子通知再说一遍，跳过免得重复
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val app = vekselApp
         val repo = app.repo
         val watched = sbn.packageName in repo.rules.engine.watchedPackages
+        // 白名单 app 的分组摘要也保存：有的 app 可能只推一条摘要，跳过就会悄悄漏单。
+        // 摘要和子通知内容一样时，查重会把它标成可能重复；内容是“2 条新通知”之类时，规则不匹配，只留在调试页。
         if (!watched) {
             if (!repo.settings.captureAll.value) return
-            // 调试模式也不记音乐播放、下载进度这类常驻通知
+            // 调试模式不记分组摘要和音乐播放、下载进度这类常驻通知，免得太乱
+            if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
             if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         }
 
