@@ -91,17 +91,17 @@ private val MdDark = VColors(
     raised = Color(0xFF212A26), stroke = Color.White.copy(alpha = 0.07f),
 )
 
+// 冷白瓷底 + 钴蓝：底色比卡片暗一档、略偏蓝，白卡片靠亮度差浮起来；文字是深海军蓝而不是纯黑
 private val HyperLight = VColors(
     dark = false,
-    bg = Color(0xFFF2F3F5), card = Color.White,
-    primary = Color(0xFF0D84FF), onPrimary = Color.White,
-    text = Color.Black, muted = Color(0xFF8A8A8F), faint = Color(0xFF9E9EA3),
-    divider = Color(0xFFEFEFF2),
-    // HyperOS 风格支出用正文黑色，收入绿色
-    expense = Color.Black, income = Color(0xFF1AA34A), transfer = Color(0xFF0D84FF),
-    warnBg = Color.White, warnText = Color.Black, warnDot = Color(0xFFFF6B00),
-    navBg = Color(0xFFFAFAFC).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.9f),
-    navShadow = Color(0xFF141E32).copy(alpha = 0.10f),
+    bg = Color(0xFFEEF2F8), card = Color.White,
+    primary = Color(0xFF1F4FC4), onPrimary = Color.White,
+    text = Color(0xFF0E1F45), muted = Color(0xFF6A7795), faint = Color(0xFF9AA5BE),
+    divider = Color(0xFFE3E9F4),
+    expense = Color(0xFF0E1F45), income = Color(0xFF1F8A57), transfer = Color(0xFF1F4FC4),
+    warnBg = Color.White, warnText = Color(0xFF0E1F45), warnDot = Color(0xFFFF6B00),
+    navBg = Color(0xFFF7F9FC).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.9f),
+    navShadow = Color(0xFF0E1F45).copy(alpha = 0.10f),
 )
 
 private val HyperDark = VColors(
@@ -116,6 +116,22 @@ private val HyperDark = VColors(
     navShadow = Color.Transparent,
     raised = Color(0xFF2C2C2E), stroke = Color.White.copy(alpha = 0.06f),
 )
+
+/** HyperOS 首页主卡可选的颜色（纯色，上面的字一律白色，所以都选够深的颜色） */
+data class HeroColor(val key: String, val label: String, val color: Color)
+
+object HeroColors {
+    val all = listOf(
+        HeroColor("cobalt", "钴蓝", Color(0xFF1F4FC4)),
+        HeroColor("navy", "藏青", Color(0xFF1E3A6E)),
+        HeroColor("pine", "松绿", Color(0xFF1F6650)),
+        HeroColor("violet", "堇紫", Color(0xFF4A3FA0)),
+        HeroColor("rust", "赭红", Color(0xFFA8442E)),
+        HeroColor("graphite", "石墨", Color(0xFF2C3038)),
+    )
+
+    fun of(key: String): Color = (all.firstOrNull { it.key == key } ?: all.first()).color
+}
 
 val LocalVColors = staticCompositionLocalOf { MdLight }
 val LocalUiStyle = staticCompositionLocalOf { UiStyle.MD }

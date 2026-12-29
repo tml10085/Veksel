@@ -432,13 +432,22 @@ private fun lookFor(kind: TxKind, categoryName: String?): CatLook = when {
     else -> CatLook("💳", Other)
 }
 
-/** 分类图标：彩色淡底 + emoji。MD 圆角方块，HyperOS 圆形 */
+/** 分类的色调（流水左边的色条用），比原色淡一点，不像荧光笔 */
 @Composable
-fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp, icon: String? = null) {
+fun categoryHue(kind: TxKind, categoryName: String?): Color = lerp(lookFor(kind, categoryName).hue, V.colors.card, 0.15f)
+
+/**
+ * 分类图标：彩色淡底 + emoji。MD 圆角方块，HyperOS 圆形。
+ * [neutral]：中性浅灰底的圆角方块（HyperOS 流水用，颜色交给左边的色条）。
+ */
+@Composable
+fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp, icon: String? = null, neutral: Boolean = false) {
     val look = lookFor(kind, categoryName).let { if (!icon.isNullOrBlank() && kind != TxKind.TRANSFER) it.copy(emoji = icon) else it }
-    val shape = if (V.hyper) CircleShape else RoundedCornerShape(size / 3)
+    val c = V.colors
+    val shape = if (V.hyper && !neutral) CircleShape else RoundedCornerShape(size / 3)
+    val bg = if (neutral) c.text.copy(alpha = if (c.dark) 0.10f else 0.05f) else look.hue.copy(alpha = if (c.dark) 0.22f else 0.14f)
     Box(
-        Modifier.size(size).clip(shape).background(look.hue.copy(alpha = if (V.colors.dark) 0.22f else 0.14f)),
+        Modifier.size(size).clip(shape).background(bg),
         contentAlignment = Alignment.Center,
     ) {
         Text(look.emoji, fontSize = (size.value * 0.5f).sp)

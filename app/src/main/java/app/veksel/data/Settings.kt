@@ -156,6 +156,16 @@ class Settings(context: Context) {
         _hideAmounts.value = on
     }
 
+    private val _heroColor = MutableStateFlow(prefs.getString(KEY_HERO_COLOR, null) ?: "cobalt")
+
+    /** HyperOS 首页主卡颜色（预设色的 key，见 ui/Theme.kt 的 HeroColors） */
+    val heroColor: StateFlow<String> = _heroColor
+
+    fun setHeroColor(key: String) {
+        prefs.edit().putString(KEY_HERO_COLOR, key).apply()
+        _heroColor.value = key
+    }
+
     /** 上次导出备份的时间；0 表示从没导出过 */
     var lastExportAt: Long
         get() = prefs.getLong(KEY_LAST_EXPORT, 0L)
@@ -248,6 +258,7 @@ class Settings(context: Context) {
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_EXPENSE_RED = "expense_red"
         const val KEY_HIDE_AMOUNTS = "hide_amounts"
+        const val KEY_HERO_COLOR = "hero_color"
         const val QUICK_DRAFT_TTL_MILLIS = 30 * 60_000L
     }
 }

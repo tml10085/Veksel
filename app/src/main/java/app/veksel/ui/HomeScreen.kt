@@ -3,6 +3,8 @@ package app.veksel.ui
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +63,10 @@ fun HomeScreen(nav: NavState) {
     val tab = nav.tab.intValue.coerceIn(TAB_BILLS, TAB_ME)
     var showPending by rememberSaveable { mutableStateOf(false) }
     val haze = rememberHazeState()
+    // 三个页面左右滑动切换；点底栏时滑过去
+    val pager = rememberPagerState(initialPage = tab) { 3 }
+    LaunchedEffect(pager.settledPage) { if (nav.tab.intValue != pager.settledPage) nav.tab.intValue = pager.settledPage }
+    LaunchedEffect(tab) { if (pager.currentPage != tab) pager.animateScrollToPage(tab) }
 
     // 往下滚（手指往上推）时收起底栏、底部渐变和「记一笔」按钮，往上滚或滚到底时再出来。
     // 平时多看几行；手机长截屏时底栏一直收着，系统拼图不会被会变的毛玻璃底栏干扰。
@@ -86,7 +92,8 @@ fun HomeScreen(nav: NavState) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         // 页面内容标记为毛玻璃的来源，底栏把它模糊后透出来
         Box(Modifier.fillMaxSize().background(c.bg).hazeSource(haze).nestedScroll(barScroll)) {
-        when (tab) {
+        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 2) { page ->
+        when (page) {
             TAB_BILLS -> TransactionsTab(
                 onOpen = { nav.push(Route.EditTx(txId = it)) },
                 onSetup = { nav.tab.intValue = TAB_ME },
@@ -103,6 +110,7 @@ fun HomeScreen(nav: NavState) {
                 onFx = { nav.push(Route.Fx) },
                 onCategories = { nav.push(Route.Categories) },
             )
+        }
         }
         }
 

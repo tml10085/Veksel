@@ -2,14 +2,18 @@ package app.veksel.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,9 +54,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-
-/** 左右滑动超过这么多像素切换月份 */
-private const val MONTH_SWIPE_PX = 120f
 
 /** 账单（首页）：本月汇总、待确认横幅、按天分组的流水 */
 @Composable
@@ -81,16 +84,9 @@ fun TransactionsTab(
     val prev = { month = month.minusMonths(1) }
     val next = { if (month < thisMonth) month = month.plusMonths(1) }
 
+    // 左右滑动留给底栏三个页面切换；月份用顶部箭头切
     LazyColumn(
-        Modifier.fillMaxSize().pointerInput(month) {
-            var drag = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { drag = 0f },
-                onDragEnd = {
-                    if (drag > MONTH_SWIPE_PX) prev() else if (drag < -MONTH_SWIPE_PX) next()
-                },
-            ) { _, d -> drag += d }
-        },
+        Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = navClearance(extra = 56.dp)),
     ) {
         item(key = "top") {
@@ -107,7 +103,7 @@ fun TransactionsTab(
 
         item(key = "summary") {
             val s = summaryOf(rows, totals, base, converted)
-            if (hyper) SummaryTiles(s, onReport) else SummaryCard(s, onReport)
+            if (hyper) SummaryTiles(s, rows, month, base, onReport) else SummaryCard(s, onReport)
         }
 
         if (pendingCount > 0) item(key = "pending") {
@@ -154,7 +150,7 @@ fun TransactionsTab(
             item(key = "d$day") {
                 VCard {
                     dayRows.forEachIndexed { i, r ->
-                        if (i > 0) VRowDivider()
+                        if (i > 0) VRowDivider(TX_DIVIDER_INSET)
                         TransactionItem(r, base, converted) { onOpen(r.id) }
                     }
                 }
@@ -300,53 +296,186 @@ private fun SummarySplit(label: String, value: String, color: Color) {
     }
 }
 
+/** HyperOS 流水行的分割线从文字处开始：左边让出 色条 4 + 间距 10 + 图标 34 + 间距 10 + 行内边距 14 */
+internal val TX_DIVIDER_INSET = 72.dp
+
+/** 汇总卡上币种代码后面的中文名，没有的就只显示代码 */
+private val currencyNames = mapOf(
+    "DKK" to "克朗", "CNY" to "人民币", "EUR" to "欧元", "SEK" to "瑞典克朗", "NOK" to "挪威克朗",
+    "USD" to "美元", "GBP" to "英镑", "JPY" to "日元", "HKD" to "港币", "CHF" to "瑞士法郎",
+)
+
+/** 折算模式下各币种的支出（都折成主币种），主币种排第一，其余按金额从大到小；没有汇率的笔不算 */
+private fun expenseSplit(rows: List<TransactionRow>, base: String): List<Pair<String, Long>> {
+    val sums = LinkedHashMap<String, Long>()
+    for (r in rows) {
+        if (r.kind != TxKind.EXPENSE) continue
+        val v = Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base) ?: continue
+        val cur = r.currency.uppercase()
+        sums[cur] = (sums[cur] ?: 0L) + v
+    }
+    return sums.entries.filter { it.value > 0 }
+        .sortedWith(compareBy<Map.Entry<String, Long>> { if (it.key.equals(base, true)) 0 else 1 }.thenByDescending { it.value })
+        .map { it.key to it.value }
+}
+
+/** 这个月每天的支出（折成主币种；没有汇率的笔不算），下标 0 = 1 号 */
+private fun dailyExpense(rows: List<TransactionRow>, base: String, month: YearMonth, zone: ZoneId): LongArray {
+    val out = LongArray(month.lengthOfMonth())
+    for (r in rows) {
+        if (r.kind != TxKind.EXPENSE) continue
+        val day = Instant.ofEpochMilli(r.occurredAt).atZone(zone).toLocalDate()
+        if (YearMonth.from(day) != month) continue
+        val v = Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base) ?: continue
+        out[day.dayOfMonth - 1] += v
+    }
+    return out
+}
+
 /**
- * HyperOS：最上面一整块是本月支出（主币种大字，其他币种的支出小字列在下面），
- * 下面一排两小块是收入和结余。
+ * HyperOS 首页汇总（便当格）：
+ * 左边一张纯色主卡（颜色可在设置里选）：本月支出大字 + 各币种占比条；
+ * 右边两张白色小卡：外币支出（最多两种，没有外币时换成日均支出）和本月收入。
+ * 两边按内容对齐高度。下面一行是这个月每天的支出短柱。
  */
 @Composable
-private fun SummaryTiles(s: SummaryData, onClick: () -> Unit) {
+private fun SummaryTiles(s: SummaryData, rows: List<TransactionRow>?, month: YearMonth, base: String, onClick: () -> Unit) {
     val c = V.colors
     val main = s.main
+    val heroKey by LocalContext.current.vekselApp.repo.settings.heroColor.collectAsState()
+    val hero = HeroColors.of(heroKey)
+    val zone = remember { ZoneId.systemDefault() }
+    val today = LocalDate.now(zone)
+    val isThisMonth = YearMonth.from(today) == month
+    val daysCounted = if (isThisMonth) today.dayOfMonth else month.lengthOfMonth()
+    val split = remember(rows, base, s.converted) { if (s.converted) expenseSplit(rows.orEmpty(), base) else emptyList() }
+    val daily = remember(rows, base, month) { dailyExpense(rows.orEmpty(), base, month, zone) }
+    val foreign = s.others.filter { it.expense != 0L }
+        .sortedByDescending { t -> split.firstOrNull { it.first.equals(t.currency, true) }?.second ?: 0L }
+
     Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(
-            Modifier.fillMaxWidth().vSurface().clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (s.converted) "本月支出 · 折合" else "本月支出", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
-                HideAmountsToggle()
-            }
-            AmountText(Money.format(main.expense, main.currency), main.currency, c.text, 32.sp,
-                Modifier.padding(top = 2.dp), weight = FontWeight.Bold)
-            val others = s.others.filter { it.expense != 0L }
-            if (others.isNotEmpty()) {
-                Text(
-                    money((if (s.converted) "其中 " else "") +
-                        others.joinToString("   ") { "${it.currency} ${Money.format(it.expense, it.currency)}" }),
-                    color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, style = Tnum,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            if (s.unconverted > 0) {
-                Text("${s.unconverted} 笔外币还没有汇率，没算进去", color = c.warnText, fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeroCard(s, split, hero, onClick, Modifier.weight(1.35f).fillMaxHeight())
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (foreign.isNotEmpty()) {
+                    SideTile("外币支出", Modifier.weight(1f)) {
+                        foreign.take(2).forEach { t ->
+                            Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.Bottom) {
+                                Text(money(Money.format(t.expense, t.currency)), Modifier.weight(1f), color = c.text,
+                                    fontSize = 15.sp, fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.currency, color = c.faint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
+                            }
+                        }
+                    }
+                } else {
+                    SideTile("日均支出", Modifier.weight(1f)) {
+                        Text(money(Money.format(main.expense / daysCounted.coerceAtLeast(1), main.currency)), color = c.text,
+                            fontSize = 17.sp, fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1,
+                            modifier = Modifier.padding(top = 6.dp))
+                        Text("共 $daysCounted 天", color = c.faint, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+                SideTile("本月收入", Modifier.weight(1f)) {
+                    Text(money(signedBalance(main.income, main.currency)), color = c.income, fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SmallTile("收入 ${main.currency}", Money.format(main.income, main.currency), c.income, Modifier.weight(1f))
-            SmallTile("结余 ${main.currency}", signedBalance(main.balance, main.currency), c.text, Modifier.weight(1f))
+        DailyBars(daily, if (isThisMonth) today.dayOfMonth else null, main.expense / daysCounted.coerceAtLeast(1), main.currency, hero)
+    }
+}
+
+/** 主卡：纯色底，字全是白色 */
+@Composable
+private fun HeroCard(s: SummaryData, split: List<Pair<String, Long>>, hero: Color, onClick: () -> Unit, modifier: Modifier) {
+    val on = Color.White
+    val main = s.main
+    val number = Money.format(main.expense, main.currency)
+    Column(
+        modifier.clip(RoundedCornerShape(22.dp)).background(hero).clickable(onClick = onClick)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (s.converted) "本月支出 · 折算" else "本月支出", Modifier.weight(1f), color = on.copy(alpha = 0.8f), fontSize = 12.sp)
+            HideAmountsToggle(on.copy(alpha = 0.8f))
+        }
+        AmountText(number, null, on, if (number.length > 9) 26.sp else 32.sp, Modifier.padding(top = 2.dp), weight = FontWeight.Bold)
+        val name = currencyNames[main.currency.uppercase()]
+        Text(if (name != null) "${main.currency} · $name" else main.currency, color = on.copy(alpha = 0.8f), fontSize = 12.sp,
+            modifier = Modifier.padding(top = 2.dp))
+        if (s.unconverted > 0) {
+            Text("${s.unconverted} 笔外币还没有汇率，没算进去", color = on.copy(alpha = 0.85f), fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp, end = 8.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        if (split.size > 1) {
+            // 前三种单列，剩下的合成「其他」；颜色是白色的四个深浅
+            val parts = if (split.size > 4) split.take(3) + ("其他" to split.drop(3).sumOf { it.second }) else split
+            val total = parts.sumOf { it.second }.coerceAtLeast(1L)
+            val shades = listOf(1f, 0.6f, 0.38f, 0.22f)
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                parts.forEachIndexed { i, (_, v) ->
+                    Box(Modifier.weight((v.toFloat() / total).coerceAtLeast(0.02f)).height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)).background(on.copy(alpha = shades[i])))
+                }
+            }
+            parts.withIndex().chunked(2).forEach { pair ->
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { (i, p) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).clip(RoundedCornerShape(2.dp)).background(on.copy(alpha = shades[i])))
+                            Text("${p.first} ${percentOf(p.second, total)}", color = on.copy(alpha = 0.9f), fontSize = 11.sp,
+                                style = Tnum, modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
+private fun percentOf(part: Long, total: Long): String = "${Math.round(part * 100.0 / total)}%"
+
 @Composable
-private fun SmallTile(label: String, value: String, color: Color, modifier: Modifier) {
+private fun SideTile(label: String, modifier: Modifier, content: @Composable () -> Unit) {
     val c = V.colors
-    Column(modifier.vSurface().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(modifier.fillMaxWidth().vSurface(RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 11.dp)) {
         Text(label, color = c.muted, fontSize = 11.sp)
-        Text(money(value), color = color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, style = Tnum,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        content()
+    }
+}
+
+/** 每日支出短柱：一个月每天一根，今天这根用主卡颜色；还没到的日子只画一条底线 */
+@Composable
+private fun DailyBars(daily: LongArray, todayIndex: Int?, avg: Long, currency: String, hero: Color) {
+    val c = V.colors
+    val idle = c.text.copy(alpha = if (c.dark) 0.18f else 0.12f)
+    val future = c.text.copy(alpha = 0.06f)
+    val right = if (todayIndex != null) "今天 " + Money.format(daily[todayIndex - 1], currency) else "日均 " + Money.format(avg, currency)
+    Column(Modifier.fillMaxWidth().vSurface(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row {
+            Text("每日支出", Modifier.weight(1f), color = c.muted, fontSize = 11.sp)
+            Text(money(right), color = c.muted, fontSize = 11.sp, style = Tnum)
+        }
+        Canvas(Modifier.fillMaxWidth().padding(top = 8.dp).height(34.dp)) {
+            val n = daily.size
+            val gap = 3.dp.toPx()
+            val w = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+            val max = (daily.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
+            val minH = 2.dp.toPx()
+            val r = CornerRadius(2.dp.toPx())
+            for (i in 0 until n) {
+                val isFuture = todayIndex != null && i + 1 > todayIndex
+                val h = if (isFuture) minH else (daily[i] / max * size.height).coerceAtLeast(minH)
+                val color = when {
+                    isFuture -> future
+                    todayIndex != null && i + 1 == todayIndex -> hero
+                    else -> idle
+                }
+                drawRoundRect(color, Offset(i * (w + gap), size.height - h), Size(w, h), r)
+            }
+        }
     }
 }
 
@@ -426,9 +555,15 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
         Modifier.fillMaxWidth().clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = if (hyper) 11.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (hyper) 12.dp else 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (hyper) 10.dp else 11.dp),
     ) {
-        CategoryIcon(r.kind, r.categoryName, if (hyper) 34.dp else 36.dp, r.categoryIcon)
+        if (hyper) {
+            // 左边分类色条（和图标一样高），图标用中性浅灰底：颜色只在色条上出现一次
+            Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(categoryHue(r.kind, r.categoryName)))
+            CategoryIcon(r.kind, r.categoryName, 34.dp, r.categoryIcon, neutral = true)
+        } else {
+            CategoryIcon(r.kind, r.categoryName, 36.dp, r.categoryIcon)
+        }
         Column(Modifier.weight(1f)) {
             Text(title, color = c.text, fontSize = if (hyper) 15.sp else 14.sp,
                 fontWeight = if (hyper) FontWeight.Medium else FontWeight.SemiBold,

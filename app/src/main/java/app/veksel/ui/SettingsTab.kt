@@ -7,6 +7,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -256,6 +262,7 @@ private fun StyleCard() {
     val dynamic by settings.dynamicColor.collectAsState()
     val expenseRed by settings.expenseRed.collectAsState()
     val hidden by settings.hideAmounts.collectAsState()
+    val heroKey by settings.heroColor.collectAsState()
     Column(
         Modifier.fillMaxWidth().vSurface().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -267,6 +274,22 @@ private fun StyleCard() {
             listOf(DarkMode.SYSTEM to "跟随系统", DarkMode.LIGHT to "浅色", DarkMode.DARK to "深色"),
             dark, settings::setDarkMode,
         )
+        if (style == UiStyle.HYPER) {
+            Text("首页主卡颜色", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HeroColors.all.forEach { h ->
+                    val on = h.key == heroKey || (HeroColors.all.none { it.key == heroKey } && h == HeroColors.all.first())
+                    Box(
+                        Modifier.size(32.dp)
+                            .then(if (on) Modifier.border(2.dp, c.text, CircleShape) else Modifier)
+                            .padding(if (on) 4.dp else 0.dp)
+                            .clip(CircleShape).background(h.color)
+                            .clickable { settings.setHeroColor(h.key) }
+                            .semantics { contentDescription = h.label + if (on) "，已选" else "" },
+                    )
+                }
+            }
+        }
         val canDynamic = Build.VERSION.SDK_INT >= 31
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
