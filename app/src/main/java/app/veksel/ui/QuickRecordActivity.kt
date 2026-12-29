@@ -9,13 +9,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,15 +32,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -258,10 +257,117 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
     val effectiveCurrency = if (kind == TxKind.TRANSFER && fromAccount != null) fromAccount.currency else currency
     val evaluatedMain = AmountExpr.evaluate(amountExpr)
 
+    val c = V.colors
+    val crossTo = activeField == "TO" && isCrossCurrencyTransfer
+    val targetCur = if (crossTo && toAccount != null) toAccount.currency else effectiveCurrency
+    val maxDecimals = Money.fractionDigits(targetCur.ifBlank { "DKK" })
+
+    fun onKey(k: String) {
+        error = null
+        if (crossTo) {
+            toAmountExpr = AmountExpr.appendKey(toAmountExpr, k, maxDecimals)
+        } else {
+            amountExpr = AmountExpr.appendKey(amountExpr, k, maxDecimals)
+        }
+    }
+
+    fun onEvaluate() {
+        if (crossTo) {
+            AmountExpr.evaluate(toAmountExpr)?.let { toAmountExpr = it.stripTrailingZeros().toPlainString() }
+                ?: run { error = "算式还没输完" }
+        } else {
+            AmountExpr.evaluate(amountExpr)?.let { amountExpr = it.stripTrailingZeros().toPlainString() }
+                ?: run { error = "算式还没输完" }
+        }
+    }
+
+    fun submit() {
+            if (saving) return
+            val cur = effectiveCurrency.trim().uppercase()
+            val value = AmountExpr.evaluate(amountExpr)
+            val minor = value?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, cur) }
+            val targetMinor = if (kind != TxKind.TRANSFER) {
+                null
+            } else if (!isCrossCurrencyTransfer) {
+                minor
+            } else {
+                val toCur = toAccount?.currency.orEmpty()
+                AmountExpr.evaluate(toAmountExpr)?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, toCur) }
+            }
+
+            error = when {
+                accounts.none { it.id == accountId } -> "请先选择账户"
+                !Money.isKnownCurrency(cur) -> "币种不对"
+                value == null -> "请输入正确的金额或算式"
+                value <= BigDecimal.ZERO -> "金额必须大于 0"
+                minor == null -> "$cur 最多 ${Money.fractionDigits(cur)} 位小数"
+                kind == TxKind.TRANSFER && (toAccount == null || toAccount.id == accountId) -> "请选择不同的转入账户"
+                isCrossCurrencyTransfer && targetMinor == null -> "请点「到账」输入 ${toAccount?.currency} 到账金额"
+                else -> null
+            }
+            if (error != null || minor == null) return
+
+            saving = true
+            val req = parseIncomingUri(uri)
+            scope.launch {
+                try {
+                    repo.saveTransaction(
+                    TransactionEntity(
+                        kind = kind,
+                        amountMinor = minor,
+                        currency = cur,
+                        accountId = accountId,
+                        toAccountId = if (kind == TxKind.TRANSFER) toAccountId else null,
+                        toAmountMinor = if (kind == TxKind.TRANSFER) targetMinor else null,
+                        categoryId = if (kind == TxKind.TRANSFER) null else categoryId.takeIf { it > 0L },
+                        merchant = merchant.trim().ifEmpty { null },
+                        note = note.trim().ifEmpty { null },
+                        occurredAt = System.currentTimeMillis(),
+                        origin = TxOrigin.QUICK_PANEL,
+                        sourceId = req?.sourceId,
+                    )
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // 没保存成功：留在面板上，草稿不清，可以改了再点
+                    Log.e("QuickRecord", "保存失败", e)
+                    error = "没保存成功：${e.message ?: e.javaClass.simpleName}"
+                    saving = false
+                    return@launch
+                }
+                skipDraftSave = true
+                repo.settings.clearQuickDraft()
+                repo.settings.lastQuickAccountId = accountId
+                val accName = fromAccount?.name.orEmpty()
+                Toast.makeText(
+                    context,
+                    "已记：${Fmt.signed(kind, minor, cur)}（$accName）",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onDismiss()
+            }
+    }
+
+    fun switchKind(k: TxKind) {
+        if (k == kind) return
+        kind = k
+        if (k == TxKind.TRANSFER) {
+            fromAccount?.let { currency = it.currency }
+            if (toAccountId == 0L || toAccountId == accountId) {
+                toAccountId = accounts.firstOrNull { it.id != accountId }?.id ?: 0L
+            }
+        } else {
+            activeField = "FROM"
+            categoryId = 0
+            userPickedCategory = false
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.25f))
+            .background(Color.Black.copy(alpha = 0.28f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -269,298 +375,187 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
             ),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Surface(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .background(c.card)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
-                ),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            tonalElevation = 6.dp,
-            shadowElevation = 12.dp,
+                )
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // 拖动条
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(c.divider),
+            )
+
+            // 顶部：支出/收入/转账 + 清草稿 / 收起
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                VSegmented(
+                    listOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入", TxKind.TRANSFER to "转账"),
+                    kind, ::switchKind, Modifier.weight(1f),
+                )
+                if (restoredFromDraft) {
+                    SmallTextButton("清草稿") {
+                        amountExpr = ""
+                        toAmountExpr = ""
+                        merchant = ""
+                        note = ""
+                        categoryId = 0L
+                        restoredFromDraft = false
+                        repo.settings.clearQuickDraft()
+                    }
+                }
+                SmallTextButton("收起", onDismiss)
+            }
+
+            // 金额大字：左边币种标签，右边金额，下面一行算式结果
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { activeField = "FROM" }
+                    .background(if (isCrossCurrencyTransfer && activeField == "FROM") c.primarySoft else Color.Transparent)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
-                // 顶部：类型切换 + 草稿恢复提示 / 关闭
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FilterChip(
-                        selected = kind == TxKind.EXPENSE,
-                        onClick = { kind = TxKind.EXPENSE; activeField = "FROM"; categoryId = 0; userPickedCategory = false },
-                        label = { Text("支出") },
-                    )
-                    FilterChip(
-                        selected = kind == TxKind.INCOME,
-                        onClick = { kind = TxKind.INCOME; activeField = "FROM"; categoryId = 0; userPickedCategory = false },
-                        label = { Text("收入") },
-                    )
-                    FilterChip(
-                        selected = kind == TxKind.TRANSFER,
-                        onClick = {
-                            kind = TxKind.TRANSFER
-                            fromAccount?.let { currency = it.currency }
-                            if (toAccountId == 0L || toAccountId == accountId) {
-                                toAccountId = accounts.firstOrNull { it.id != accountId }?.id ?: 0L
-                            }
-                        },
-                        label = { Text("转账") },
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        effectiveCurrency.ifBlank { "DKK" },
+                        color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(c.primarySoft)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                     Spacer(Modifier.weight(1f))
-                    if (restoredFromDraft) {
-                        TextButton(
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            onClick = {
-                                amountExpr = ""
-                                toAmountExpr = ""
-                                merchant = ""
-                                note = ""
-                                categoryId = 0L
-                                restoredFromDraft = false
-                                repo.settings.clearQuickDraft()
-                            },
-                        ) { Text("清草稿") }
-                    }
-                    TextButton(
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        onClick = onDismiss,
-                    ) { Text("收起") }
-                }
-
-                // 金额大字显示区
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { activeField = "FROM" },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                ) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = effectiveCurrency.ifBlank { "DKK" },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = amountExpr.ifEmpty { "0" },
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.End,
-                            )
-                        }
-                        if (AmountExpr.hasOperator(amountExpr)) {
-                            Text(
-                                text = if (evaluatedMain != null) "= ${evaluatedMain.toPlainString()} $effectiveCurrency" else "等待输入下一个数字…",
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.End,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-
-                // 一键横滑选账户（无需打开二级下拉框）
-                AccountChipsRow(
-                    label = if (kind == TxKind.TRANSFER) "转出" else "账户",
-                    accounts = accounts,
-                    selectedId = accountId,
-                    onSelect = { a ->
-                        accountId = a.id
-                        currency = a.currency
-                        error = null
-                        if (kind == TxKind.TRANSFER && toAccountId == a.id) {
-                            toAccountId = accounts.firstOrNull { it.id != a.id }?.id ?: 0L
-                        }
-                    },
-                )
-
-                if (kind == TxKind.TRANSFER) {
-                    AccountChipsRow(
-                        label = "转入",
-                        accounts = accounts.filter { it.id != accountId },
-                        selectedId = toAccountId,
-                        onSelect = { a -> toAccountId = a.id; error = null },
+                    Text(
+                        amountExpr.ifEmpty { "0" },
+                        color = if (amountExpr.isEmpty()) c.faint else amountColor(kind).takeIf { kind != TxKind.EXPENSE } ?: c.text,
+                        fontSize = 34.sp, fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1,
+                        textAlign = TextAlign.End,
                     )
-                    if (isCrossCurrencyTransfer && toAccount != null) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { activeField = "TO" },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (activeField == "TO") {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            },
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("到账（${toAccount.currency}）", style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    toAmountExpr.ifEmpty { "点此输入到账金额" },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (toAmountExpr.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
+                }
+                if (AmountExpr.hasOperator(amountExpr)) {
+                    Text(
+                        if (evaluatedMain != null) "= ${evaluatedMain.toPlainString()} $effectiveCurrency" else "等待输入下一个数字…",
+                        Modifier.fillMaxWidth(), color = c.faint, fontSize = 12.sp, style = Tnum, textAlign = TextAlign.End,
+                    )
+                }
+            }
+
+            // 账户：一排点一下就选
+            AccountChipsRow(
+                label = if (kind == TxKind.TRANSFER) "转出" else "账户",
+                accounts = accounts,
+                selectedId = accountId,
+                onSelect = { a ->
+                    accountId = a.id
+                    currency = a.currency
+                    error = null
+                    if (kind == TxKind.TRANSFER && toAccountId == a.id) {
+                        toAccountId = accounts.firstOrNull { it.id != a.id }?.id ?: 0L
                     }
-                } else {
+                },
+            )
+
+            if (kind == TxKind.TRANSFER) {
+                AccountChipsRow(
+                    label = "转入",
+                    accounts = accounts.filter { it.id != accountId },
+                    selectedId = toAccountId,
+                    onSelect = { a -> toAccountId = a.id; error = null },
+                )
+                if (isCrossCurrencyTransfer && toAccount != null) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(if (activeField == "TO") c.primarySoft else c.bg)
+                            .clickable { activeField = "TO" }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.weight(1f)) {
-                            CategoryPicker(categories.filter { it.kind == kind }, categoryId) {
-                                categoryId = it
-                                userPickedCategory = true
-                            }
-                        }
-                        OutlinedButton(onClick = { showDetails = !showDetails }) {
-                            Text(if (showDetails) "收起备注" else "商户/备注")
-                        }
-                    }
-                }
-
-                if (showDetails || kind == TxKind.TRANSFER) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = merchant,
-                            onValueChange = { merchant = it },
-                            label = { Text(if (kind == TxKind.TRANSFER) "用途（如还花呗）" else "商户") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = note,
-                            onValueChange = { note = it },
-                            label = { Text("备注") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
+                        Text("到账（${toAccount.currency}）", Modifier.weight(1f), color = c.muted, fontSize = 13.sp)
+                        Text(
+                            toAmountExpr.ifEmpty { "点这里输入到账金额" },
+                            color = if (toAmountExpr.isEmpty()) c.faint else c.text,
+                            fontSize = if (toAmountExpr.isEmpty()) 13.sp else 18.sp,
+                            fontWeight = FontWeight.SemiBold, style = Tnum,
                         )
                     }
                 }
-
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } else {
+                CategoryRows(categories.filter { it.kind == kind }, categoryId) {
+                    categoryId = it
+                    userPickedCategory = true
                 }
-
-                // 4x4 速记运算数字键盘
-                val targetCur = if (activeField == "TO" && toAccount != null) toAccount.currency else effectiveCurrency
-                val maxDecimals = Money.fractionDigits(targetCur.ifBlank { "DKK" })
-                fun onKey(k: String) {
-                    error = null
-                    if (activeField == "TO" && isCrossCurrencyTransfer) {
-                        toAmountExpr = AmountExpr.appendKey(toAmountExpr, k, maxDecimals)
-                    } else {
-                        amountExpr = AmountExpr.appendKey(amountExpr, k, maxDecimals)
-                    }
-                }
-
-                QuickKeypad(
-                    hasOperator = AmountExpr.hasOperator(if (activeField == "TO" && isCrossCurrencyTransfer) toAmountExpr else amountExpr),
-                    onKey = ::onKey,
-                    onEvaluate = {
-                        if (activeField == "TO" && isCrossCurrencyTransfer) {
-                            AmountExpr.evaluate(toAmountExpr)?.let { toAmountExpr = it.stripTrailingZeros().toPlainString() }
-                                ?: run { error = "算式还没输完" }
-                        } else {
-                            AmountExpr.evaluate(amountExpr)?.let { amountExpr = it.stripTrailingZeros().toPlainString() }
-                                ?: run { error = "算式还没输完" }
-                        }
-                    },
-                    submitEnabled = !saving,
-                    onSubmit = {
-                        if (saving) return@QuickKeypad
-                        val cur = effectiveCurrency.trim().uppercase()
-                        val value = AmountExpr.evaluate(amountExpr)
-                        val minor = value?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, cur) }
-                        val targetMinor = if (kind != TxKind.TRANSFER) {
-                            null
-                        } else if (!isCrossCurrencyTransfer) {
-                            minor
-                        } else {
-                            val toCur = toAccount?.currency.orEmpty()
-                            AmountExpr.evaluate(toAmountExpr)?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, toCur) }
-                        }
-
-                        error = when {
-                            accounts.none { it.id == accountId } -> "请先选择账户"
-                            !Money.isKnownCurrency(cur) -> "币种不对"
-                            value == null -> "请输入正确的金额或算式"
-                            value <= BigDecimal.ZERO -> "金额必须大于 0"
-                            minor == null -> "$cur 最多 ${Money.fractionDigits(cur)} 位小数"
-                            kind == TxKind.TRANSFER && (toAccount == null || toAccount.id == accountId) -> "请选择不同的转入账户"
-                            isCrossCurrencyTransfer && targetMinor == null -> "请点「到账」输入 ${toAccount?.currency} 到账金额"
-                            else -> null
-                        }
-                        if (error != null || minor == null) return@QuickKeypad
-
-                        saving = true
-                        val req = parseIncomingUri(uri)
-                        scope.launch {
-                            try {
-                                repo.saveTransaction(
-                                TransactionEntity(
-                                    kind = kind,
-                                    amountMinor = minor,
-                                    currency = cur,
-                                    accountId = accountId,
-                                    toAccountId = if (kind == TxKind.TRANSFER) toAccountId else null,
-                                    toAmountMinor = if (kind == TxKind.TRANSFER) targetMinor else null,
-                                    categoryId = if (kind == TxKind.TRANSFER) null else categoryId.takeIf { it > 0L },
-                                    merchant = merchant.trim().ifEmpty { null },
-                                    note = note.trim().ifEmpty { null },
-                                    occurredAt = System.currentTimeMillis(),
-                                    origin = TxOrigin.QUICK_PANEL,
-                                    sourceId = req?.sourceId,
-                                )
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                // 没保存成功：留在面板上，草稿不清，可以改了再点
-                                Log.e("QuickRecord", "保存失败", e)
-                                error = "没保存成功：${e.message ?: e.javaClass.simpleName}"
-                                saving = false
-                                return@launch
-                            }
-                            skipDraftSave = true
-                            repo.settings.clearQuickDraft()
-                            repo.settings.lastQuickAccountId = accountId
-                            val accName = fromAccount?.name.orEmpty()
-                            Toast.makeText(
-                                context,
-                                "已记：${Fmt.signed(kind, minor, cur)}（$accName）",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            onDismiss()
-                        }
-                    },
-                )
             }
+
+            if (kind != TxKind.TRANSFER) {
+                SmallTextButton(if (showDetails) "收起商户/备注" else "＋ 商户/备注") { showDetails = !showDetails }
+            }
+
+            if (showDetails || kind == TxKind.TRANSFER) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = merchant,
+                        onValueChange = { merchant = it },
+                        label = { Text(if (kind == TxKind.TRANSFER) "用途（如还花呗）" else "商户") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("备注") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            }
+
+            QuickKeypad(
+                hasOperator = AmountExpr.hasOperator(if (crossTo) toAmountExpr else amountExpr),
+                onKey = ::onKey,
+                onEvaluate = ::onEvaluate,
+                submitEnabled = !saving,
+                onSubmit = ::submit,
+            )
         }
     }
+}
+
+/** 面板顶部的小文字按钮 */
+@Composable
+private fun SmallTextButton(label: String, onClick: () -> Unit) {
+    Text(
+        label, color = V.colors.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    )
+}
+
+/** 圆角药丸：选中是主色实心，没选中是浅灰底 */
+@Composable
+private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val c = V.colors
+    val track = if (c.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+    Text(
+        label,
+        color = if (selected) c.onPrimary else c.text,
+        fontSize = 12.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (selected) c.primary else track)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+    )
 }
 
 @Composable
@@ -575,16 +570,99 @@ private fun AccountChipsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("$label：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, color = V.colors.muted, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp))
         accounts.forEach { a ->
-            FilterChip(
-                selected = a.id == selectedId,
-                onClick = { onSelect(a) },
-                label = { Text("${a.name} (${a.currency})") },
-            )
+            Pill("${a.name} · ${a.currency}", a.id == selectedId) { onSelect(a) }
         }
     }
 }
+
+/**
+ * 分类：第一排是一级分类图标，点一下就选上；选中的一级分类有二级分类时，第二排显示二级分类。
+ * 再点一次已选中的分类取消选择（不分类）。
+ */
+@Composable
+private fun CategoryRows(categories: List<Category>, selected: Long, onPick: (Long) -> Unit) {
+    val c = V.colors
+    val byId = categories.associateBy { it.id }
+    val parents = categories.filter { it.parentId == null }
+    val current = byId[selected]
+    val selectedParent = current?.let { it.parentId ?: it.id }
+    val children = selectedParent?.let { p -> categories.filter { it.parentId == p } }.orEmpty()
+
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        parents.forEach { p ->
+            val on = p.id == selectedParent
+            Column(
+                Modifier.width(56.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable { onPick(if (p.id == selected) 0L else p.id) }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.then(
+                        if (on) Modifier.border(2.dp, c.primary, if (V.hyper) CircleShape else RoundedCornerShape(15.dp))
+                        else Modifier,
+                    ).padding(3.dp),
+                ) {
+                    CategoryIcon(p.kind, p.name, 38.dp)
+                }
+                Text(
+                    p.name, fontSize = 11.sp, maxLines = 1,
+                    color = if (on) c.text else c.muted,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+    if (children.isNotEmpty()) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            children.forEach { ch ->
+                Pill(ch.name, ch.id == selected) { onPick(if (ch.id == selected) selectedParent!! else ch.id) }
+            }
+        }
+    }
+}
+
+/** 键盘按键：数字浅灰，运算符主色淡底，「记一笔」主色实心 */
+@Composable
+private fun Key(
+    label: String,
+    modifier: Modifier,
+    style: KeyStyle = KeyStyle.NUMBER,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val c = V.colors
+    val track = if (c.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.045f)
+    val (bg, fg) = when (style) {
+        KeyStyle.NUMBER -> track to c.text
+        KeyStyle.OPERATOR -> c.primarySoft to c.primary
+        KeyStyle.GO -> c.primary to c.onPrimary
+    }
+    Box(
+        modifier.height(50.dp).clip(RoundedCornerShape(if (V.hyper) 16.dp else 12.dp))
+            .background(if (enabled) bg else bg.copy(alpha = bg.alpha * 0.5f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, color = fg,
+            fontSize = if (style == KeyStyle.GO && label.length > 1) 15.sp else 20.sp,
+            fontWeight = if (style == KeyStyle.GO) FontWeight.Bold else FontWeight.SemiBold,
+            style = Tnum,
+        )
+    }
+}
+
+private enum class KeyStyle { NUMBER, OPERATOR, GO }
 
 @Composable
 private fun QuickKeypad(
@@ -603,51 +681,28 @@ private fun QuickKeypad(
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { k ->
-                    val label = if (k == "BACKSPACE") "⌫" else k
-                    FilledTonalButton(
-                        onClick = { onKey(k) },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(label, style = MaterialTheme.typography.titleMedium)
-                    }
+                    val op = k == "BACKSPACE" || k == "-" || k == "+"
+                    Key(
+                        if (k == "BACKSPACE") "⌫" else k,
+                        Modifier.weight(1f),
+                        if (op) KeyStyle.OPERATOR else KeyStyle.NUMBER,
+                    ) { onKey(k) }
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilledTonalButton(
-                onClick = { onKey("CLEAR") },
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) { Text("C", style = MaterialTheme.typography.titleMedium) }
-            FilledTonalButton(
-                onClick = { onKey("0") },
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) { Text("0", style = MaterialTheme.typography.titleMedium) }
-            FilledTonalButton(
-                onClick = { onKey(".") },
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) { Text(".", style = MaterialTheme.typography.titleMedium) }
-            Button(
-                onClick = { if (hasOperator) onEvaluate() else onSubmit() },
+            Key("C", Modifier.weight(1f), KeyStyle.OPERATOR) { onKey("CLEAR") }
+            Key("0", Modifier.weight(1f)) { onKey("0") }
+            Key(".", Modifier.weight(1f)) { onKey(".") }
+            Key(
+                if (hasOperator) "=" else "记一笔",
+                Modifier.weight(1f),
+                if (hasOperator) KeyStyle.OPERATOR else KeyStyle.GO,
                 enabled = hasOperator || submitEnabled,
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Text(if (hasOperator) "=" else "记一笔", style = MaterialTheme.typography.titleSmall)
-            }
+            ) { if (hasOperator) onEvaluate() else onSubmit() }
         }
         if (hasOperator) {
-            Button(
-                onClick = onSubmit,
-                enabled = submitEnabled,
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Text("直接按计算结果记一笔")
-            }
+            Key("直接按计算结果记一笔", Modifier.fillMaxWidth(), KeyStyle.GO, enabled = submitEnabled, onClick = onSubmit)
         }
     }
 }
