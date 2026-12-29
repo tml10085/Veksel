@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.TextStyle
@@ -318,8 +319,9 @@ fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp) {
 @Composable
 fun <T> VSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = V.colors
-    val track = if (c.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
-    val thumb = if (c.dark) Color.White.copy(alpha = 0.16f) else Color.White
+    // 都用不透明颜色：半透明的选中块加阴影时，阴影会从底下透出来，深色模式里看着像多了一块色块
+    val track = if (c.dark) lerp(c.card, Color.White, 0.07f) else lerp(c.card, Color.Black, 0.05f)
+    val thumb = if (c.dark) lerp(c.card, Color.White, 0.18f) else Color.White
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(track).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -328,7 +330,7 @@ fun <T> VSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
             val on = value == selected
             Box(
                 Modifier.weight(1f)
-                    .then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(9.dp)) else Modifier)
+                    .then(if (on && !c.dark) Modifier.shadow(1.dp, RoundedCornerShape(9.dp)) else Modifier)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (on) thumb else Color.Transparent)
                     .clickable { onSelect(value) }

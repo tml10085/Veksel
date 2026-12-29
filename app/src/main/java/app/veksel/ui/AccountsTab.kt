@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import app.veksel.core.Money
 import app.veksel.vekselApp
 
 /** 账户：同币种放一组，组头显示合计；每个账户显示余额和绑定的通知来源 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
     val repo = LocalContext.current.vekselApp.repo
@@ -64,9 +66,14 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val sources = a.sources().map { repo.rules.sourceName(it) }
                                 if (sources.isNotEmpty()) {
-                                    Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    // 字号大时放不下就换到下一排，标签本身不折行
+                                    FlowRow(
+                                        Modifier.padding(top = 5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
                                         sources.forEach { s ->
-                                            Text(s, color = c.primary, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                                            Text(s, color = c.primary, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                                                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.primarySoft)
                                                     .padding(horizontal = 6.dp, vertical = 1.dp))
                                         }

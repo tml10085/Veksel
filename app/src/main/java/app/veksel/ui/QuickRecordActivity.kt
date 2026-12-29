@@ -1,6 +1,16 @@
 package app.veksel.ui
 
+import android.app.Activity
 import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -84,6 +94,11 @@ class QuickRecordActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // 面板自己做进出动画，窗口不再叠加系统的打开/关闭动画（不然点遮罩后要多等一下）
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        }
         incomingUri = intent?.data
         setContent {
             VekselTheme {
@@ -94,6 +109,12 @@ class QuickRecordActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < 34) overridePendingTransition(0, 0)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -116,6 +137,13 @@ private fun parseIncomingUri(uri: Uri?): SchemeRequest? {
 
 @Composable
 private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
+    // 面板显示状态：收起时先播放滑下动画，播完再 onDismiss（关掉窗口）
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    val dismiss: () -> Unit = { shown.targetState = false }
+    LaunchedEffect(shown.currentState, shown.isIdle) {
+        if (shown.isIdle && !shown.currentState && !shown.targetState) onDismiss()
+    }
+    BackHandler { dismiss() }
     val context = LocalContext.current
     val repo = context.vekselApp.repo
     val scope = rememberCoroutineScope()
@@ -345,7 +373,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                     "已记：${Fmt.signed(kind, minor, cur)}（$accName）",
                     Toast.LENGTH_SHORT,
                 ).show()
-                onDismiss()
+                dismiss()
             }
     }
 
@@ -364,17 +392,24 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.28f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        // 遮罩：淡入淡出；点一下收起面板
+        AnimatedVisibility(shown, Modifier.fillMaxSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = dismiss,
+                ),
+            )
+        }
+        // 面板：从底部滑上来，收起时快速滑下去，滑完再关窗口（不等系统的窗口关闭动画）
+        AnimatedVisibility(
+            shown,
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            enter = slideInVertically(tween(240)) { it },
+            exit = slideOutVertically(tween(170)) { it },
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -414,7 +449,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                         repo.settings.clearQuickDraft()
                     }
                 }
-                SmallTextButton("收起", onDismiss)
+                SmallTextButton("收起", dismiss)
             }
 
             // 金额大字：左边币种标签，右边金额，下面一行算式结果
@@ -528,6 +563,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                 submitEnabled = !saving,
                 onSubmit = ::submit,
             )
+        }
         }
     }
 }

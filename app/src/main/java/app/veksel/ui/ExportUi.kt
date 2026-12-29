@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -57,6 +58,7 @@ private enum class ExportFormat(val mime: String, val ext: String) {
 }
 
 /** 设置页的「导出备份」卡片 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ExportCard() {
     val context = LocalContext.current
@@ -86,7 +88,7 @@ fun ExportCard() {
                 "数据只在本机，卸载或换手机前请导出。JSON 是完整备份（以后可导入）；CSV 是交易流水，能用 Excel 打开。都不包含通知原文。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedButton(onClick = { jsonLauncher.launch(Exporter.defaultFileName(ExportFormat.JSON.ext)) }) { Text("导出 JSON") }
                 OutlinedButton(onClick = { csvLauncher.launch(Exporter.defaultFileName(ExportFormat.CSV.ext)) }) { Text("导出 CSV") }
             }
