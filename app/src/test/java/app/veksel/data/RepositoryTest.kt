@@ -210,7 +210,7 @@ class RepositoryTest {
         assertNull(settings.loadQuickDraft(nowMillis = t0 + 31 * 60_000L))
     }
 
-    @Test fun migration1To2PreservesDataAndValidatesRoomSchema() = runTest {
+    @Test fun migrationsFromV1PreserveDataAndValidateRoomSchema() = runTest {
         val dbFile = File(ctx.cacheDir, "mig_test_${System.nanoTime()}.db")
         SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { raw ->
             raw.execSQL("CREATE TABLE IF NOT EXISTS `accounts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `currency` TEXT NOT NULL, `initialBalanceMinor` INTEGER NOT NULL, `sourceIds` TEXT NOT NULL, `archived` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL)")
@@ -233,11 +233,15 @@ class RepositoryTest {
 
             raw.execSQL("INSERT INTO `accounts` VALUES(1, 'Revolut', 'DKK', 0, 'revolut', 0, 0)")
             raw.execSQL("INSERT INTO `transactions` VALUES(1, 'EXPENSE', 2900, 'DKK', NULL, NULL, 1, NULL, 'Netto', NULL, $t0, $t0, 'NOTIFICATION', NULL, 'revolut', 2)")
+            // 旧版 captureIf 误存的微信聊天（v3 要删掉）和真正的微信支付通知（要留下）
+            raw.execSQL("INSERT INTO `raw_captures` VALUES(1, 'com.tencent.mm', 'k1', '张三', '我用微信支付给你转了', NULL, NULL, $t0, $t0, 'NO_MATCH', 'wechat', NULL)")
+            raw.execSQL("INSERT INTO `raw_captures` VALUES(2, 'com.tencent.mm', 'k2', '微信支付', '已支付¥123.00', NULL, NULL, $t0, $t0, 'PARSED', 'wechat', 'paid')")
+            raw.execSQL("INSERT INTO `raw_captures` VALUES(3, 'com.revolut.revolut', 'k3', 'Netto', 'You spent DKK29', NULL, NULL, $t0, $t0, 'PARSED', 'revolut', 'card-spent')")
             raw.version = 1
         }
 
         val migrated = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {
@@ -246,6 +250,11 @@ class RepositoryTest {
             assertEquals(2900L, tx!!.amountMinor)
             assertNull(tx.toAccountId)
             assertNull(migrated.merchantMemories().findExact("netto", "revolut"))
+            // v3：误存的微信聊天删掉，微信支付通知和其他来源的通知留着，新列有默认值
+            assertNull(migrated.rawCaptures().get(1))
+            assertEquals("微信支付", migrated.rawCaptures().get(2)?.title)
+            assertEquals(false, migrated.rawCaptures().get(3)?.dismissed)
+            assertTrue(migrated.cardAccounts().all().isEmpty())
         } finally {
             migrated.close()
             dbFile.delete()

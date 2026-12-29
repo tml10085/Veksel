@@ -20,7 +20,13 @@ object MerchantMemoryKey {
     fun normalize(merchant: String?): String? {
         val cleaned = merchant?.trim()?.replace(spaces, " ")?.lowercase(Locale.ROOT)
             ?.takeIf { it.isNotEmpty() } ?: return null
-        val stripped = storeSuffix.replace(cleaned, "").trim()
+        // 反复去到不再变化，保证 normalize(normalize(x)) == normalize(x)（数据库升级时重算旧键要用到）
+        var stripped = cleaned
+        while (true) {
+            val next = storeSuffix.replace(stripped, "").trim()
+            if (next == stripped) break
+            stripped = next
+        }
         // 去完以后至少还要有一个字母或汉字，否则保留原样（例如名字本身就是「1234 5678」）
         return if (stripped.any { it.isLetter() }) stripped else cleaned
     }

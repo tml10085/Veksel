@@ -16,8 +16,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MerchantMemory::class,
         RawCapture::class,
         PendingTransaction::class,
+        CardAccount::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -28,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun merchantMemories(): MerchantMemoryDao
     abstract fun rawCaptures(): RawCaptureDao
     abstract fun pending(): PendingDao
+    abstract fun cardAccounts(): CardAccountDao
 
     companion object {
         /**
@@ -108,9 +110,79 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 只存标题就是「微信支付」的微信通知之前，被 captureIf 误存进来的微信聊天（见 rules/wechat.json v3） */
+        private const val WECHAT_PACKAGE = "com.tencent.mm"
+        private const val WECHAT_PAY_TITLE = "微信支付"
+
+        /**
+         * v2 → v3（只做加法，外加两项一次性清理）：
+         * 1. pending 加 card（规则取出的付款卡）；新表 card_accounts（卡 → 账户记忆）。
+         * 2. raw_captures 加 dismissed（「没认出来的通知」里点了「不用管」）。
+         * 3. 删掉以前被误存的微信聊天：微信包名下、标题不是「微信支付」、也没有生成待确认或交易的通知原文。
+         * 4. 商户记忆换成新的匹配键（去掉门店编号），撞键的合并（[MerchantMemoryRekey]）。
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `pending` ADD COLUMN `card` TEXT")
+                db.execSQL("ALTER TABLE `raw_captures` ADD COLUMN `dismissed` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `card_accounts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `sourceId` TEXT NOT NULL,
+                        `card` TEXT NOT NULL,
+                        `accountId` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_card_accounts_sourceId_card` ON `card_accounts` (`sourceId`, `card`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_accounts_accountId` ON `card_accounts` (`accountId`)")
+
+                db.execSQL(
+                    """
+                    DELETE FROM `raw_captures`
+                    WHERE `packageName` = ? AND (`title` IS NULL OR `title` != ?)
+                      AND `id` NOT IN (SELECT `rawCaptureId` FROM `pending`)
+                      AND `id` NOT IN (SELECT `rawCaptureId` FROM `transactions` WHERE `rawCaptureId` IS NOT NULL)
+                    """.trimIndent(),
+                    arrayOf<Any>(WECHAT_PACKAGE, WECHAT_PAY_TITLE),
+                )
+
+                rekeyMerchantMemories(db)
+            }
+        }
+
+        private fun rekeyMerchantMemories(db: SupportSQLiteDatabase) {
+            val rows = mutableListOf<MerchantMemory>()
+            db.query("SELECT `id`, `merchantKey`, `sourceId`, `categoryId`, `accountId`, `hitCount`, `updatedAt` FROM `merchant_memories`").use { c ->
+                while (c.moveToNext()) {
+                    rows += MerchantMemory(
+                        id = c.getLong(0),
+                        merchantKey = c.getString(1),
+                        sourceId = c.getString(2),
+                        categoryId = if (c.isNull(3)) null else c.getLong(3),
+                        accountId = if (c.isNull(4)) null else c.getLong(4),
+                        hitCount = c.getInt(5),
+                        updatedAt = c.getLong(6),
+                    )
+                }
+            }
+            val plan = MerchantMemoryRekey.plan(rows)
+            // 先删被合并掉的，再改键，免得改键时撞上唯一索引
+            plan.delete.forEach { db.execSQL("DELETE FROM `merchant_memories` WHERE `id` = ?", arrayOf<Any>(it)) }
+            plan.update.forEach { m ->
+                db.execSQL(
+                    "UPDATE `merchant_memories` SET `merchantKey` = ?, `categoryId` = ?, `accountId` = ?, `hitCount` = ? WHERE `id` = ?",
+                    arrayOf<Any?>(m.merchantKey, m.categoryId, m.accountId, m.hitCount, m.id),
+                )
+            }
+        }
+
         fun open(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "veksel.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

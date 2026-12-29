@@ -1,9 +1,11 @@
 package app.veksel.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.veksel.core.FallbackExtractor
 
 /** 支出 / 收入 / 转账（含还花呗、还信用卡、跨币种换汇）。金额字段一律是正数，方向看这个。 */
 enum class TxKind { EXPENSE, INCOME, TRANSFER }
@@ -146,6 +148,9 @@ data class RawCapture(
     val sourceId: String? = null,
     /** 匹配到的规则 id，或者失败原因 */
     val detail: String? = null,
+    /** 用户在「没认出来的通知」里点了「不用管」：不再出现在待确认页（调试页照常显示） */
+    @ColumnInfo(defaultValue = "0")
+    val dismissed: Boolean = false,
 )
 
 enum class PendingStatus { PENDING, CONFIRMED, DISMISSED }
@@ -177,6 +182,30 @@ data class PendingTransaction(
     val possibleDuplicatePendingId: Long? = null,
     /** 确认后生成的交易 */
     val transactionId: Long? = null,
+    /** 规则取出的付款卡（例如「Revolut Mastercard ••1234」），用来按卡记住账户，见 [CardAccount] */
+    val card: String? = null,
+)
+
+/** 规则没认出来、靠兜底猜的金额：必须点开核对，不能直接「记一笔」（放在类外面，Room 不会把它当成列） */
+val PendingTransaction.needsReview: Boolean get() = patternId == FallbackExtractor.PATTERN_ID
+
+/**
+ * 卡 → 账户记忆：一个钱包 app（例如 Google Wallet）里绑了多张卡时，记住每张卡记到哪个账户。
+ * 第一次遇到一张卡要用户选一次账户，确认后自动记下。
+ */
+@Entity(
+    tableName = "card_accounts",
+    foreignKeys = [
+        ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index(value = ["sourceId", "card"], unique = true), Index("accountId")],
+)
+data class CardAccount(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sourceId: String,
+    val card: String,
+    val accountId: Long,
+    val updatedAt: Long = System.currentTimeMillis(),
 )
 
 /** 交易列表用：带上账户名（含转账目标账户）和分类名 */

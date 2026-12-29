@@ -23,6 +23,14 @@ class MerchantMemoryKeyTest {
         assertEquals("bus 5", MerchantMemoryKey.normalize("Bus 5"))
     }
 
+    @Test fun normalizingTwiceGivesTheSameKey() {
+        for (name in listOf("NETTO 7103 CORT", "abc 12 34", "Føtex 042 KBH K", "1234 5678", "REMA1000", "Bus 5")) {
+            val once = MerchantMemoryKey.normalize(name)
+            assertEquals(name, once, MerchantMemoryKey.normalize(once))
+        }
+        assertEquals("abc", MerchantMemoryKey.normalize("abc 12 34"))
+    }
+
     @Test fun nameMadeOfOnlyDigitsIsKept() {
         assertEquals("1234 5678", MerchantMemoryKey.normalize("1234 5678"))
     }

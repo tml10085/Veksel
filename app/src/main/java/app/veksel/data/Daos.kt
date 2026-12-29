@@ -126,6 +126,24 @@ interface MerchantMemoryDao {
 }
 
 @Dao
+interface CardAccountDao {
+    @Query("SELECT * FROM card_accounts WHERE sourceId = :sourceId AND card = :card LIMIT 1")
+    suspend fun find(sourceId: String, card: String): CardAccount?
+
+    @Query("SELECT * FROM card_accounts WHERE accountId = :accountId ORDER BY sourceId, card")
+    fun observeForAccount(accountId: Long): Flow<List<CardAccount>>
+
+    @Query("SELECT * FROM card_accounts ORDER BY sourceId, card")
+    suspend fun all(): List<CardAccount>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(c: CardAccount): Long
+
+    @Query("DELETE FROM card_accounts WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
 interface RawCaptureDao {
     @Query("SELECT * FROM raw_captures ORDER BY receivedAt DESC, id DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<RawCapture>>
@@ -155,6 +173,24 @@ interface RawCaptureDao {
 
     @Query("DELETE FROM raw_captures WHERE status = 'UNWATCHED'")
     suspend fun deleteUnwatched(): Int
+
+    /**
+     * 「没认出来的通知」：白名单 app 的通知，规则没匹配上（或匹配了但读不出金额），兜底也没猜出金额
+     * （猜出来的已经进了待确认，有 pending 记录），用户也没点过「不用管」。
+     */
+    @Query(
+        """
+        SELECT * FROM raw_captures r
+        WHERE r.status IN ('NO_MATCH', 'FAILED') AND r.sourceId IS NOT NULL AND r.dismissed = 0
+          AND r.receivedAt >= :since
+          AND NOT EXISTS (SELECT 1 FROM pending p WHERE p.rawCaptureId = r.id)
+        ORDER BY r.receivedAt DESC, r.id DESC
+        """
+    )
+    fun observeUnrecognized(since: Long): Flow<List<RawCapture>>
+
+    @Query("UPDATE raw_captures SET dismissed = 1 WHERE id = :id")
+    suspend fun dismiss(id: Long)
 
     @Query("DELETE FROM raw_captures WHERE id = :id")
     suspend fun delete(id: Long)
