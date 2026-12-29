@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import app.veksel.data.Account
 import app.veksel.data.PendingTransaction
 import app.veksel.data.RawCapture
@@ -92,7 +94,7 @@ private const val UNRECOGNIZED_DAYS = 7
 private fun UnrecognizedCard(r: RawCapture, onCopy: () -> Unit, onRecord: () -> Unit, onDismiss: () -> Unit) {
     val repo = LocalContext.current.vekselApp.repo
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(repo.rules.sourceName(r.sourceId), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 Text("${Fmt.day(r.postedAt)} ${Fmt.time(r.postedAt)}", style = MaterialTheme.typography.bodySmall)
@@ -122,14 +124,20 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
         if (p.needsReview) raw = repo.rawCaptures.get(p.rawCaptureId)?.let(::rawText)
     }
 
+    val c = V.colors
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(repo.rules.sourceName(p.sourceId), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                Text("${Fmt.day(p.occurredAt)} ${Fmt.time(p.occurredAt)}", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CategoryIcon(p.kind, categoryName)
+                Column(Modifier.weight(1f)) {
+                    Text(p.merchant ?: repo.rules.sourceName(p.sourceId), color = c.text, fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${repo.rules.sourceName(p.sourceId)} · ${Fmt.day(p.occurredAt)} ${Fmt.time(p.occurredAt)}",
+                        color = c.faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                AmountText(signedNumber(p.kind, p.amountMinor, p.currency), p.currency, amountColor(p.kind), 18.sp,
+                    weight = FontWeight.Bold)
             }
-            Text(Fmt.signed(p.kind, p.amountMinor, p.currency), style = MaterialTheme.typography.titleLarge,
-                color = if (p.kind == TxKind.EXPENSE) AmountColors.expense else AmountColors.income)
             if (p.needsReview) {
                 Text("没认出来，请核对：规则没匹配上，金额是从原文里找的。请点「修改」确认金额和方向。",
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -138,13 +146,11 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
                         maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
             }
-            p.merchant?.let { Text(it) }
             val targetText = account?.let { acc ->
                 "记到：${acc.name}" + (categoryName?.let { " · $it" } ?: "")
             } ?: p.card?.let { "新卡 $it：请点「修改」选一次账户，以后自动记住" }
                 ?: "没有绑定这个来源的账户，请点「修改」"
-            Text(targetText,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(targetText, color = c.muted, fontSize = 12.sp)
             if (p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null) {
                 Text("⚠ 可能和另一笔重复（同金额同币种，时间接近）", color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)

@@ -3,7 +3,10 @@ package app.veksel.ui
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -142,9 +145,18 @@ fun VekselTheme(content: @Composable () -> Unit) {
     }
 
     CompositionLocalProvider(LocalVColors provides colors, LocalUiStyle provides style) {
-        MaterialTheme(colorScheme = materialScheme(colors), content = content)
+        MaterialTheme(colorScheme = materialScheme(colors), shapes = VShapes, content = content)
     }
 }
+
+/** 圆角：卡片 18dp，面板 24dp（Material 3 组件也跟着用） */
+private val VShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
 
 /** 还没改版的页面用的是 Material 3 组件，让它们的颜色也跟着当前风格走 */
 private fun materialScheme(c: VColors): ColorScheme {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -69,7 +70,7 @@ fun DebugScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("原始通知") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(VIcons.ChevronLeft, "返回", Modifier.size(22.dp)) } },
         )
     }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
@@ -121,7 +122,7 @@ fun RawDetailScreen(id: Long, onBack: () -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("通知原文") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(VIcons.ChevronLeft, "返回", Modifier.size(22.dp)) } },
         )
     }) { padding ->
         val r = raw ?: return@Scaffold

@@ -79,8 +79,8 @@ fun ExportCard() {
     val csvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(ExportFormat.CSV.mime), launcherResult(ExportFormat.CSV))
 
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("导出备份", style = MaterialTheme.typography.titleMedium)
             Text(
                 "数据只在本机，卸载或换手机前请导出。JSON 是完整备份（以后可导入）；CSV 是交易流水，能用 Excel 打开。都不包含通知原文。",

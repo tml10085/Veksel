@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -178,7 +179,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(title) },
-            navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+            navigationIcon = { IconButton(onClick = onDone) { Icon(VIcons.ChevronLeft, "返回", Modifier.size(22.dp)) } },
             actions = {
                 if (existing != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "删除") }
             },

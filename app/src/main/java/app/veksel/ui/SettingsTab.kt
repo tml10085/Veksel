@@ -9,6 +9,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,6 +83,8 @@ fun SettingsTab(onDebug: () -> Unit) {
     val status = rememberSetupStatus()
     val connected by PaymentListenerService.isConnected.collectAsState()
     var tick by remember { mutableIntStateOf(0) }
+    var showSetup by rememberSaveable { mutableStateOf(false) }
+    var showRules by rememberSaveable { mutableStateOf(false) }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -89,9 +95,17 @@ fun SettingsTab(onDebug: () -> Unit) {
     ) {
         StyleCard()
 
-        Card {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("自动记账需要的设置", style = MaterialTheme.typography.titleMedium)
+        // 四项都正常时折叠成一行，点开看详情
+        if (status.allGood && !showSetup) {
+            EntryGroup {
+                EntryRow("通知读取", if (connected) "正常 ✓" else "已授权，还没连上", ok = connected) { showSetup = true }
+            }
+        } else Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("自动记账需要的设置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (status.allGood) TextButton(onClick = { showSetup = false }) { Text("收起") }
+                }
 
                 StatusRow(
                     "读取通知", status.listenerAccess,
@@ -133,8 +147,8 @@ fun SettingsTab(onDebug: () -> Unit) {
             }
         }
 
-        Card {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("快捷速记（扫码不弹通知时用）", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "把「记一笔」磁贴加到下拉控制中心：支付宝/微信前台扫码没弹通知时，下拉点一下即可在当前页面上方弹出半屏运算键盘，记完直接回到原应用。",
@@ -161,34 +175,58 @@ fun SettingsTab(onDebug: () -> Unit) {
             }
         }
 
-        Card {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("识别规则", style = MaterialTheme.typography.titleMedium)
-                repo.rules.sources.forEach { s ->
-                    Text("${s.name}：" + if (s.patterns.isEmpty()) "还没有规则（等真实通知样本）" else "${s.patterns.size} 条规则，版本 ${s.version}",
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-                repo.rules.errors.forEach { e ->
-                    Text("规则文件 ${e.file} 有错：${e.message}", color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall)
+        val supported = repo.rules.sources.count { it.patterns.isNotEmpty() }
+        EntryGroup {
+            EntryRow(
+                "识别规则",
+                if (repo.rules.errors.isNotEmpty()) "规则文件有错" else "$supported 个来源已支持",
+                ok = if (repo.rules.errors.isNotEmpty()) false else null,
+                expanded = showRules,
+            ) { showRules = !showRules }
+            if (showRules) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repo.rules.sources.forEach { s ->
+                        Text("${s.name}：" + if (s.patterns.isEmpty()) "还没有规则（等真实通知样本）" else "${s.patterns.size} 条规则，版本 ${s.version}",
+                            color = V.colors.muted, fontSize = 13.sp)
+                    }
+                    repo.rules.errors.forEach { e ->
+                        Text("规则文件 ${e.file} 有错：${e.message}", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
                 }
             }
+            VRowDivider(iconInset = 16.dp)
+            EntryRow("调试", "收到的原始通知、复制样本", onClick = onDebug)
         }
 
         ExportCard()
 
-        Card(Modifier.fillMaxWidth().clickable(onClick = onDebug)) {
-            Column(Modifier.padding(12.dp)) {
-                Text("调试：收到的原始通知", style = MaterialTheme.typography.titleMedium)
-                Text("看监听到的通知原文、解析结果，复制成样本用来写规则", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        HorizontalDivider()
         Text("Veksel ${BuildConfig.VERSION_NAME} · 数据只存在本机，不联网",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp))
     }
+    }
+}
+
+/** 一组入口行（白卡片） */
+@Composable
+private fun EntryGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(V.colors.card), content = content)
+}
+
+/** 入口行：左边标题，右边状态小字 + 箭头。ok=true 绿色，false 红色，null 灰色 */
+@Composable
+private fun EntryRow(title: String, trailing: String, ok: Boolean? = null, expanded: Boolean? = null, onClick: () -> Unit) {
+    val c = V.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), color = c.text, fontSize = 15.sp)
+        Text(
+            trailing, fontSize = 13.sp,
+            color = when (ok) { true -> c.income; false -> MaterialTheme.colorScheme.error; null -> c.muted },
+        )
+        Text(if (expanded == true) " ⌃" else " ›", color = c.muted, fontSize = 15.sp)
     }
 }
 
