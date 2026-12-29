@@ -3,6 +3,7 @@ package app.veksel.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -67,6 +68,7 @@ import app.veksel.data.TransactionEntity
 import app.veksel.data.TxKind
 import app.veksel.data.TxOrigin
 import app.veksel.vekselApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
@@ -512,13 +514,10 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                         if (error != null || minor == null) return@QuickKeypad
 
                         saving = true
-                        skipDraftSave = true
-                        repo.settings.clearQuickDraft()
-                        repo.settings.lastQuickAccountId = accountId
-
                         val req = parseIncomingUri(uri)
                         scope.launch {
-                            repo.saveTransaction(
+                            try {
+                                repo.saveTransaction(
                                 TransactionEntity(
                                     kind = kind,
                                     amountMinor = minor,
@@ -533,7 +532,19 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                                     origin = TxOrigin.QUICK_PANEL,
                                     sourceId = req?.sourceId,
                                 )
-                            )
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                // 没保存成功：留在面板上，草稿不清，可以改了再点
+                                Log.e("QuickRecord", "保存失败", e)
+                                error = "没保存成功：${e.message ?: e.javaClass.simpleName}"
+                                saving = false
+                                return@launch
+                            }
+                            skipDraftSave = true
+                            repo.settings.clearQuickDraft()
+                            repo.settings.lastQuickAccountId = accountId
                             val accName = fromAccount?.name.orEmpty()
                             Toast.makeText(
                                 context,

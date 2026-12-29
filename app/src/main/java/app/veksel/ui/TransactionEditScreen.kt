@@ -2,6 +2,7 @@ package app.veksel.ui
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import app.veksel.data.RawCapture
 import app.veksel.data.TransactionEntity
 import app.veksel.data.TxKind
 import app.veksel.vekselApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.Calendar
@@ -371,10 +373,20 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
                             )
                         saving = true
                         scope.launch {
-                            if (p != null) {
-                                repo.confirm(p, draft)
-                                app.notifier.cancel(p.id)
-                            } else repo.saveTransaction(draft)
+                            try {
+                                if (p != null) {
+                                    repo.confirm(p, draft)
+                                    app.notifier.cancel(p.id)
+                                } else repo.saveTransaction(draft)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                // 没保存成功：留在这一页，显示原因，可以改了再保存
+                                Log.e("TransactionEdit", "保存失败", e)
+                                error = "没保存成功：${e.message ?: e.javaClass.simpleName}"
+                                saving = false
+                                return@launch
+                            }
                             onDone()
                         }
                     },
