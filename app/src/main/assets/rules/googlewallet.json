@@ -2,7 +2,14 @@
   "id": "googlewallet",
   "name": "Google Wallet",
   "packages": ["com.google.android.apps.walletnfcrel"],
-  "version": 1,
-  "notes": "还没有规则：等样本。包名 com.google.android.apps.walletnfcrel 已在真机确认。",
-  "patterns": []
+  "version": 2,
+  "notes": "v2：按 samples/notifications/googlewallet/ 的样本写（1 条，中文界面：标题是商户，正文「<卡名> ••尾号 有一笔 DKK12.25的支出」）。任何卡都认，卡名放在 card 分组里：哪张卡记到哪个账户由「卡 → 账户」记忆决定（plan-1.6 B4），不按卡写规则。B4 做完之前都按来源绑定记到 Revolut 账户，确认通知上会显示「记到：…」。币种代码在金额前、不空格；千位分隔符没有样本，按逗号接受。英文界面、退款、外币还没有样本。",
+  "patterns": [
+    {
+      "id": "card-spent",
+      "direction": "expense",
+      "regex": "^(?<merchant>[^\\n]+)\\n(?<card>[^\\n]*?)\\s*有一笔\\s*(?<currency>[A-Z]{3})\\s?(?<amount>[0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*的支出",
+      "decimalSeparator": "DOT"
+    }
+  ]
 }

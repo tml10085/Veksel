@@ -1,0 +1,13 @@
+{
+  "packageName": "com.google.android.apps.walletnfcrel",
+  "title": "NETTO 7103 CORT",
+  "text": "Revolut Mastercard ••1234 有一笔 DKK12.25的支出",
+  "bigText": null,
+  "expect": {
+    "amount": "12.25",
+    "currency": "DKK",
+    "merchant": "NETTO 7103 CORT",
+    "direction": "expense"
+  },
+  "note": "收到于 2026-12-29 16:46:54；金额已打码，卡号尾号已换掉。Google Wallet 中文界面，用绑定的 Revolut 卡付款；Revolut 自己这笔没有推通知。商户在标题（带门店编号），币种代码在金额前、不空格，小数点。"
+}
