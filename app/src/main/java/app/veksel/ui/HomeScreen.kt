@@ -27,6 +27,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
@@ -54,9 +62,30 @@ fun HomeScreen(nav: NavState) {
     var showPending by rememberSaveable { mutableStateOf(false) }
     val haze = rememberHazeState()
 
+    // 往下滚（手指往上推）时收起底栏、底部渐变和「记一笔」按钮，往上滚或滚到底时再出来。
+    // 平时多看几行；手机长截屏时底栏一直收着，系统拼图不会被会变的毛玻璃底栏干扰。
+    var barShown by remember { mutableStateOf(true) }
+    LaunchedEffect(tab) { barShown = true }
+    val barScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -BAR_SCROLL_THRESHOLD) barShown = false
+                else if (available.y > BAR_SCROLL_THRESHOLD) barShown = true
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // 已经滚到底、还在往下推：没有内容可看了，把底栏放出来
+                if (available.y < -BAR_SCROLL_THRESHOLD && consumed.y == 0f) barShown = true
+                return Offset.Zero
+            }
+        }
+    }
+    val hide by animateFloatAsState(if (barShown) 0f else 1f, tween(220), label = "bar")
+
     Box(Modifier.fillMaxSize().background(c.bg)) {
         // 页面内容标记为毛玻璃的来源，底栏把它模糊后透出来
-        Box(Modifier.fillMaxSize().background(c.bg).hazeSource(haze)) {
+        Box(Modifier.fillMaxSize().background(c.bg).hazeSource(haze).nestedScroll(barScroll)) {
         when (tab) {
             TAB_BILLS -> TransactionsTab(
                 onOpen = { nav.push(Route.EditTx(txId = it)) },
@@ -72,11 +101,14 @@ fun HomeScreen(nav: NavState) {
         }
         }
 
-        BottomScrim(Modifier.align(Alignment.BottomCenter))
+        BottomScrim(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = 1f - hide })
 
         if (tab == TAB_BILLS) {
             RecordButton(
-                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = FabBottomGap),
+                Modifier.align(Alignment.BottomEnd)
+                    // 移出屏幕（点击区域也跟着移走，不会挡住列表）
+                    .graphicsLayer { translationY = hide * HIDE_DISTANCE.toPx(); alpha = 1f - hide }
+                    .navigationBarsPadding().padding(end = 16.dp, bottom = FabBottomGap),
             ) {
                 // 和控制中心磁贴是同一个速记面板
                 context.startActivity(Intent(context, QuickRecordActivity::class.java))
@@ -91,7 +123,8 @@ fun HomeScreen(nav: NavState) {
             ),
             selected = tab,
             onSelect = { nav.tab.intValue = it },
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .graphicsLayer { translationY = hide * size.height },
             haze = haze,
         )
     }
@@ -119,6 +152,12 @@ fun HomeScreen(nav: NavState) {
         }
     }
 }
+
+/** 一次滚动超过这么多像素才切换底栏显示，避免手指轻微抖动时闪 */
+private const val BAR_SCROLL_THRESHOLD = 4f
+
+/** 收起时「记一笔」按钮往下移的距离（足够移出屏幕） */
+private val HIDE_DISTANCE = 240.dp
 
 /** 「记一笔」按钮：MD 是带字的圆角按钮，HyperOS 是圆形 + 号 */
 @Composable
