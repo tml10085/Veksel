@@ -22,6 +22,12 @@ data class QuickDraft(
         get() = amountExpr.isNotBlank() || toAmountExpr.isNotBlank() || merchant.isNotBlank() || note.isNotBlank()
 }
 
+/** 界面风格：MD（Material 3）或 HyperOS */
+enum class UiStyle { MD, HYPER }
+
+/** 深色模式：跟随系统 / 浅色 / 深色 */
+enum class DarkMode { SYSTEM, LIGHT, DARK }
+
 /** 少量设置，存在 SharedPreferences 里 */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -59,7 +65,36 @@ class Settings(context: Context) {
         get() = prefs.getLong(KEY_LAST_CAPTURE, 0)
         set(v) = prefs.edit().putLong(KEY_LAST_CAPTURE, v).apply()
 
-    /** 快捷磁贴半屏速记上次选用的账户 id */
+    private val _uiStyle = MutableStateFlow(
+        runCatching { UiStyle.valueOf(prefs.getString(KEY_UI_STYLE, null)!!) }.getOrDefault(UiStyle.HYPER),
+    )
+    val uiStyle: StateFlow<UiStyle> = _uiStyle
+
+    fun setUiStyle(v: UiStyle) {
+        prefs.edit().putString(KEY_UI_STYLE, v.name).apply()
+        _uiStyle.value = v
+    }
+
+    private val _darkMode = MutableStateFlow(
+        runCatching { DarkMode.valueOf(prefs.getString(KEY_DARK_MODE, null)!!) }.getOrDefault(DarkMode.SYSTEM),
+    )
+    val darkMode: StateFlow<DarkMode> = _darkMode
+
+    fun setDarkMode(v: DarkMode) {
+        prefs.edit().putString(KEY_DARK_MODE, v.name).apply()
+        _darkMode.value = v
+    }
+
+    private val _dynamicColor = MutableStateFlow(prefs.getBoolean(KEY_DYNAMIC_COLOR, false))
+
+    /** 跟随壁纸取色（只对 MD 风格、Android 12+ 有效），默认关 */
+    val dynamicColor: StateFlow<Boolean> = _dynamicColor
+
+    fun setDynamicColor(on: Boolean) {
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, on).apply()
+        _dynamicColor.value = on
+    }
+
     /** 上次导出备份的时间；0 表示从没导出过 */
     var lastExportAt: Long
         get() = prefs.getLong(KEY_LAST_EXPORT, 0L)
@@ -70,6 +105,7 @@ class Settings(context: Context) {
         get() = prefs.getLong(KEY_EXPORT_SNOOZE, 0L)
         set(v) = prefs.edit().putLong(KEY_EXPORT_SNOOZE, v).apply()
 
+    /** 快捷磁贴半屏速记上次选用的账户 id */
     var lastQuickAccountId: Long
         get() = prefs.getLong(KEY_LAST_QUICK_ACCOUNT, 0L)
         set(v) = prefs.edit().putLong(KEY_LAST_QUICK_ACCOUNT, v).apply()
@@ -135,6 +171,9 @@ class Settings(context: Context) {
         const val KEY_QUICK_DRAFT = "quick_record_draft"
         const val KEY_LAST_EXPORT = "last_export_at"
         const val KEY_EXPORT_SNOOZE = "export_reminder_snoozed_until"
+        const val KEY_UI_STYLE = "ui_style"
+        const val KEY_DARK_MODE = "dark_mode"
+        const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val QUICK_DRAFT_TTL_MILLIS = 30 * 60_000L
     }
 }

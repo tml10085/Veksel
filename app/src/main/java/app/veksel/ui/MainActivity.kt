@@ -5,14 +5,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 
-/** 页面。首页带底部四个标签，其余页面压在它上面，按返回键退回。 */
+/** 页面。首页带底部三个标签，其余页面压在它上面，按返回键退回。 */
 sealed interface Route {
     data object Home : Route
     data class EditTx(val txId: Long = 0, val pendingId: Long = 0) : Route
@@ -36,7 +38,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handle(intent)
-        setContent { VekselTheme { AppRoot(nav) } }
+        setContent {
+            VekselTheme {
+                SystemBarsFollowTheme(this)
+                AppRoot(nav)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -56,6 +63,23 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_PENDING_ID = "pending_id"
     }
 }
+
+/** 状态栏、导航条图标的深浅跟着 app 自己的深色设置走（不一定和系统一致） */
+@Composable
+private fun SystemBarsFollowTheme(activity: ComponentActivity) {
+    val dark = V.colors.dark
+    DisposableEffect(dark) {
+        activity.enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+            navigationBarStyle = SystemBarStyle.auto(LIGHT_NAV_SCRIM, DARK_NAV_SCRIM) { dark },
+        )
+        onDispose {}
+    }
+}
+
+/** 三键导航时导航条的半透明底色（和 enableEdgeToEdge 默认值一样） */
+private val LIGHT_NAV_SCRIM = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val DARK_NAV_SCRIM = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
 
 @Composable
 private fun AppRoot(nav: NavState) {

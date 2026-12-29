@@ -19,7 +19,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import app.veksel.data.DarkMode
+import app.veksel.data.UiStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,7 +73,7 @@ fun rememberSetupStatus(): SetupStatus {
 }
 
 @Composable
-fun SettingsTab(modifier: Modifier, onDebug: () -> Unit) {
+fun SettingsTab(onDebug: () -> Unit) {
     val context = LocalContext.current
     val repo = context.vekselApp.repo
     val status = rememberSetupStatus()
@@ -74,10 +81,14 @@ fun SettingsTab(modifier: Modifier, onDebug: () -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
 
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    VTopBar("我的")
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = navClearance()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        StyleCard()
+
         Card {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("自动记账需要的设置", style = MaterialTheme.typography.titleMedium)
@@ -177,6 +188,41 @@ fun SettingsTab(modifier: Modifier, onDebug: () -> Unit) {
         HorizontalDivider()
         Text("Veksel ${BuildConfig.VERSION_NAME} · 数据只存在本机，不联网",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    }
+}
+
+/** 界面风格、深色模式、跟随壁纸取色（立即生效，存在 Settings 里） */
+@Composable
+private fun StyleCard() {
+    val settings = LocalContext.current.vekselApp.repo.settings
+    val c = V.colors
+    val style by settings.uiStyle.collectAsState()
+    val dark by settings.darkMode.collectAsState()
+    val dynamic by settings.dynamicColor.collectAsState()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("界面风格", color = c.muted, fontSize = 12.sp)
+        VSegmented(listOf(UiStyle.MD to "MD", UiStyle.HYPER to "HyperOS"), style, settings::setUiStyle)
+        Text("深色模式", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        VSegmented(
+            listOf(DarkMode.SYSTEM to "跟随系统", DarkMode.LIGHT to "浅色", DarkMode.DARK to "深色"),
+            dark, settings::setDarkMode,
+        )
+        val canDynamic = Build.VERSION.SDK_INT >= 31
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("跟随壁纸取色", color = c.text, fontSize = 15.sp)
+                Text(if (canDynamic) "只对 MD 风格有效" else "需要 Android 12 以上", color = c.muted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = dynamic && canDynamic,
+                onCheckedChange = settings::setDynamicColor,
+                enabled = canDynamic && style == UiStyle.MD,
+            )
+        }
     }
 }
 

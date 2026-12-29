@@ -1,79 +1,142 @@
 package app.veksel.ui
 
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBox
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.veksel.vekselApp
+import kotlinx.coroutines.launch
 
-private data class Tab(val label: String, val icon: ImageVector)
-
-private val tabs = listOf(
-    Tab("账单", Icons.AutoMirrored.Filled.List),
-    Tab("待确认", Icons.Default.Notifications),
-    Tab("账户", Icons.Default.AccountBox),
-    Tab("设置", Icons.Default.Settings),
-)
+/** 底栏三个标签：账单 / 账户 / 我的。待确认并入账单页顶部的横幅。 */
+const val TAB_BILLS = 0
+const val TAB_ACCOUNTS = 1
+const val TAB_ME = 2
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(nav: NavState) {
-    val repo = LocalContext.current.vekselApp.repo
+    val context = LocalContext.current
+    val repo = context.vekselApp.repo
+    val c = V.colors
     val pendingCount by remember { repo.observeOpenPendingCount() }.collectAsState(initial = 0)
-    val tab = nav.tab.intValue
+    val tab = nav.tab.intValue.coerceIn(TAB_BILLS, TAB_ME)
+    var showPending by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(if (tab == 0) "Veksel" else tabs[tab].label) }) },
-        bottomBar = {
-            NavigationBar {
-                tabs.forEachIndexed { i, t ->
-                    NavigationBarItem(
-                        selected = tab == i,
-                        onClick = { nav.tab.intValue = i },
-                        icon = {
-                            if (i == 1 && pendingCount > 0) {
-                                BadgedBox(badge = { Badge { Text("$pendingCount") } }) { Icon(t.icon, null) }
-                            } else Icon(t.icon, null)
-                        },
-                        label = { Text(t.label) },
-                    )
-                }
-            }
-        },
-        floatingActionButton = {
-            when (tab) {
-                0 -> FloatingActionButton(onClick = { nav.push(Route.EditTx()) }) { Icon(Icons.Default.Add, "记一笔") }
-                2 -> FloatingActionButton(onClick = { nav.push(Route.EditAccount()) }) { Icon(Icons.Default.Add, "新账户") }
-                else -> {}
-            }
-        },
-    ) { padding ->
-        val m = Modifier.padding(padding)
+    Box(Modifier.fillMaxSize().background(c.bg)) {
         when (tab) {
-            0 -> TransactionsTab(m, onOpen = { nav.push(Route.EditTx(txId = it)) }, onSetup = { nav.tab.intValue = 3 })
-            1 -> PendingTab(m, onEdit = { nav.push(Route.EditTx(pendingId = it)) })
-            2 -> AccountsTab(m, onOpen = { nav.push(Route.EditAccount(it)) })
-            else -> SettingsTab(m, onDebug = { nav.push(Route.Debug) })
+            TAB_BILLS -> TransactionsTab(
+                onOpen = { nav.push(Route.EditTx(txId = it)) },
+                onSetup = { nav.tab.intValue = TAB_ME },
+                pendingCount = pendingCount,
+                onOpenPending = { showPending = true },
+            )
+            TAB_ACCOUNTS -> AccountsTab(
+                onOpen = { nav.push(Route.EditAccount(it)) },
+                onAdd = { nav.push(Route.EditAccount()) },
+            )
+            else -> SettingsTab(onDebug = { nav.push(Route.Debug) })
+        }
+
+        BottomScrim(Modifier.align(Alignment.BottomCenter))
+
+        if (tab == TAB_BILLS) {
+            RecordButton(
+                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = FabBottomGap),
+            ) {
+                // 和控制中心磁贴是同一个速记面板
+                context.startActivity(Intent(context, QuickRecordActivity::class.java))
+            }
+        }
+
+        VFloatingNavBar(
+            items = listOf(
+                NavItem("账单", VIcons.Bills, dot = pendingCount > 0),
+                NavItem("账户", VIcons.Accounts),
+                NavItem("我的", VIcons.Me),
+            ),
+            selected = tab,
+            onSelect = { nav.tab.intValue = it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    if (showPending) {
+        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scope = rememberCoroutineScope()
+        ModalBottomSheet(
+            onDismissRequest = { showPending = false },
+            sheetState = sheet,
+            containerColor = c.bg,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Text("待确认", Modifier.padding(start = 20.dp, bottom = 4.dp), fontSize = 18.sp,
+                fontWeight = FontWeight.Bold, color = c.text)
+            PendingTab(
+                Modifier.fillMaxWidth(),
+                onEdit = { id ->
+                    scope.launch { sheet.hide() }.invokeOnCompletion {
+                        showPending = false
+                        nav.push(Route.EditTx(pendingId = id))
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** 「记一笔」按钮：MD 是带字的圆角按钮，HyperOS 是圆形 + 号 */
+@Composable
+private fun RecordButton(modifier: Modifier, onClick: () -> Unit) {
+    val c = V.colors
+    if (V.hyper) {
+        Box(
+            modifier.size(54.dp)
+                .shadow(10.dp, CircleShape, ambientColor = c.primary.copy(alpha = 0.3f), spotColor = c.primary.copy(alpha = 0.3f))
+                .clip(CircleShape).background(c.primary).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(VIcons.Plus, "记一笔", Modifier.size(26.dp), tint = c.onPrimary)
+        }
+    } else {
+        val shape = RoundedCornerShape(18.dp)
+        Row(
+            modifier
+                .shadow(10.dp, shape, ambientColor = c.primary.copy(alpha = 0.3f), spotColor = c.primary.copy(alpha = 0.3f))
+                .clip(shape).background(c.primary).clickable(onClick = onClick)
+                .padding(start = 14.dp, end = 18.dp, top = 13.dp, bottom = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(VIcons.Plus, null, Modifier.size(18.dp), tint = c.onPrimary)
+            Text("记一笔", Modifier.padding(start = 6.dp), color = c.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

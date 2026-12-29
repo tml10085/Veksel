@@ -2,32 +2,188 @@ package app.veksel.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import app.veksel.data.DarkMode
+import app.veksel.data.UiStyle
+import app.veksel.vekselApp
 
-private val Green = Color(0xFF1F6E5A)
+/**
+ * 页面用的颜色。两套风格（MD / HyperOS）× 浅色/深色各一份。
+ * 页面只读这里的颜色和 [LocalUiStyle]，不直接写死颜色。
+ */
+@Immutable
+data class VColors(
+    val dark: Boolean,
+    /** 页面底色 */
+    val bg: Color,
+    /** 卡片 */
+    val card: Color,
+    val primary: Color,
+    val onPrimary: Color,
+    val text: Color,
+    /** 次要文字（副标题、组头） */
+    val muted: Color,
+    /** 更淡的文字（时间、币种小字） */
+    val faint: Color,
+    val divider: Color,
+    val expense: Color,
+    val income: Color,
+    val transfer: Color,
+    /** 待确认横幅 */
+    val warnBg: Color,
+    val warnText: Color,
+    val warnDot: Color,
+    /** 悬浮底栏：半透明底色、内描边、阴影颜色 */
+    val navBg: Color,
+    val navStroke: Color,
+    val navShadow: Color,
+) {
+    /** 选中项、标签用的主色淡色块（约 10%） */
+    val primarySoft: Color get() = primary.copy(alpha = if (dark) 0.18f else 0.10f)
+}
+
+private val MdLight = VColors(
+    dark = false,
+    bg = Color(0xFFF4F6F4), card = Color.White,
+    primary = Color(0xFF1F6E5A), onPrimary = Color.White,
+    text = Color(0xFF17201C), muted = Color(0xFF5F6B66), faint = Color(0xFF8A9590),
+    divider = Color(0xFFEEF1EF),
+    expense = Color(0xFFC2412D), income = Color(0xFF2E7D32), transfer = Color(0xFF1D64B8),
+    warnBg = Color(0xFFFFF3DC), warnText = Color(0xFF6B4A00), warnDot = Color(0xFFE7A21B),
+    navBg = Color(0xFFFAFCFA).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.9f),
+    navShadow = Color(0xFF173228).copy(alpha = 0.10f),
+)
+
+private val MdDark = VColors(
+    dark = true,
+    bg = Color(0xFF0F1513), card = Color(0xFF1A211E),
+    primary = Color(0xFF8BD5BE), onPrimary = Color(0xFF00382C),
+    text = Color(0xFFE3EAE6), muted = Color(0xFFA9B5AF), faint = Color(0xFF7F8B85),
+    divider = Color(0xFF26302C),
+    expense = Color(0xFFFF8A75), income = Color(0xFF7FD18B), transfer = Color(0xFF8AB8FF),
+    warnBg = Color(0xFF3A2E12), warnText = Color(0xFFF3D28A), warnDot = Color(0xFFE7A21B),
+    navBg = Color(0xFF1A211E).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
+    navShadow = Color.Transparent,
+)
+
+private val HyperLight = VColors(
+    dark = false,
+    bg = Color(0xFFF2F3F5), card = Color.White,
+    primary = Color(0xFF0D84FF), onPrimary = Color.White,
+    text = Color.Black, muted = Color(0xFF8A8A8F), faint = Color(0xFF9E9EA3),
+    divider = Color(0xFFEFEFF2),
+    // HyperOS 风格支出用正文黑色，收入绿色
+    expense = Color.Black, income = Color(0xFF1AA34A), transfer = Color(0xFF0D84FF),
+    warnBg = Color.White, warnText = Color.Black, warnDot = Color(0xFFFF6B00),
+    navBg = Color(0xFFFAFAFC).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.9f),
+    navShadow = Color(0xFF141E32).copy(alpha = 0.10f),
+)
+
+private val HyperDark = VColors(
+    dark = true,
+    bg = Color.Black, card = Color(0xFF1C1C1E),
+    primary = Color(0xFF3B9BFF), onPrimary = Color.White,
+    text = Color.White, muted = Color(0xFF8E8E93), faint = Color(0xFF6E6E73),
+    divider = Color(0xFF2C2C2E),
+    expense = Color.White, income = Color(0xFF34C759), transfer = Color(0xFF3B9BFF),
+    warnBg = Color(0xFF1C1C1E), warnText = Color.White, warnDot = Color(0xFFFF8A33),
+    navBg = Color(0xFF1C1C1E).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
+    navShadow = Color.Transparent,
+)
+
+val LocalVColors = staticCompositionLocalOf { MdLight }
+val LocalUiStyle = staticCompositionLocalOf { UiStyle.MD }
+
+/** 当前风格的颜色（在 [VekselTheme] 里面用） */
+object V {
+    val colors: VColors @Composable get() = LocalVColors.current
+    val style: UiStyle @Composable get() = LocalUiStyle.current
+    val hyper: Boolean @Composable get() = LocalUiStyle.current == UiStyle.HYPER
+}
 
 @Composable
 fun VekselTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
     val context = LocalContext.current
-    val scheme = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme(primary = Color(0xFF8BD5BE))
-        else -> lightColorScheme(primary = Green)
+    val settings = context.vekselApp.repo.settings
+    val style by settings.uiStyle.collectAsState()
+    val darkMode by settings.darkMode.collectAsState()
+    val dynamic by settings.dynamicColor.collectAsState()
+    val dark = when (darkMode) {
+        DarkMode.SYSTEM -> isSystemInDarkTheme()
+        DarkMode.LIGHT -> false
+        DarkMode.DARK -> true
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+
+    var colors = when (style) {
+        UiStyle.MD -> if (dark) MdDark else MdLight
+        UiStyle.HYPER -> if (dark) HyperDark else HyperLight
+    }
+    // 跟随壁纸取色：只对 MD 风格、Android 12+ 有效
+    if (style == UiStyle.MD && dynamic && Build.VERSION.SDK_INT >= 31) {
+        val d = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        colors = colors.copy(
+            primary = d.primary, onPrimary = d.onPrimary,
+            bg = d.surfaceContainerLow, card = d.surfaceContainerLowest.takeIf { !dark } ?: d.surfaceContainer,
+            navBg = (if (dark) d.surfaceContainer else d.surfaceContainerLowest).copy(alpha = 0.90f),
+        )
+    }
+
+    CompositionLocalProvider(LocalVColors provides colors, LocalUiStyle provides style) {
+        MaterialTheme(colorScheme = materialScheme(colors), content = content)
+    }
 }
 
-/** 支出/收入/转账金额的颜色 */
+/** 还没改版的页面用的是 Material 3 组件，让它们的颜色也跟着当前风格走 */
+private fun materialScheme(c: VColors): ColorScheme {
+    val base = if (c.dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = c.primary,
+        onPrimary = c.onPrimary,
+        primaryContainer = c.primary.copy(alpha = 0.16f).compositeOn(c.card),
+        onPrimaryContainer = c.text,
+        secondaryContainer = c.primary.copy(alpha = 0.16f).compositeOn(c.card),
+        onSecondaryContainer = c.text,
+        background = c.bg,
+        onBackground = c.text,
+        surface = c.bg,
+        onSurface = c.text,
+        onSurfaceVariant = c.muted,
+        surfaceContainerLowest = c.card,
+        surfaceContainerLow = c.card,
+        surfaceContainer = c.card,
+        surfaceContainerHigh = c.card,
+        surfaceContainerHighest = c.card,
+        outlineVariant = c.divider,
+    )
+}
+
+/** 半透明颜色叠在不透明底色上的结果 */
+private fun Color.compositeOn(under: Color): Color {
+    val a = alpha
+    return Color(
+        red = red * a + under.red * (1 - a),
+        green = green * a + under.green * (1 - a),
+        blue = blue * a + under.blue * (1 - a),
+        alpha = 1f,
+    )
+}
+
+/** 支出/收入/转账金额的颜色（跟着当前风格） */
 object AmountColors {
-    val expense = Color(0xFFC2412D)
-    val income = Color(0xFF2E7D32)
-    val transfer = Color(0xFF1D64B8)
+    val expense: Color @Composable get() = LocalVColors.current.expense
+    val income: Color @Composable get() = LocalVColors.current.income
+    val transfer: Color @Composable get() = LocalVColors.current.transfer
 }

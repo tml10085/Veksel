@@ -1,0 +1,394 @@
+package app.veksel.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.veksel.core.Money
+import app.veksel.data.TxKind
+
+// ---------------------------------------------------------------- 尺寸
+
+/** 悬浮底栏高度、离底边距离 */
+private val NavHeight = 60.dp
+private val NavBottomGap = 14.dp
+
+/** 列表底部要留出的空白（底栏 + 系统导航条），最后一条不会被挡住 */
+@Composable
+fun navClearance(extra: Dp = 0.dp): Dp =
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight + NavBottomGap + 16.dp + extra
+
+/** 「记一笔」按钮离底边的距离（在底栏上方） */
+val FabBottomGap: Dp = NavHeight + NavBottomGap + 14.dp
+
+/** 等宽数字：金额上下对齐 */
+val Tnum = TextStyle(fontFeatureSettings = "tnum")
+
+// ---------------------------------------------------------------- 细线条图标（底栏用）
+
+private fun lineIcon(name: String, block: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            pathBuilder = block,
+        )
+    }.build()
+
+object VIcons {
+    /** 账单：一张小票 */
+    val Bills: ImageVector = lineIcon("bills") {
+        moveTo(6f, 3f); horizontalLineToRelative(12f); verticalLineToRelative(18f)
+        lineToRelative(-3f, -2f); lineToRelative(-3f, 2f); lineToRelative(-3f, -2f); lineToRelative(-3f, 2f); close()
+        moveTo(9f, 8f); horizontalLineToRelative(6f)
+        moveTo(9f, 12f); horizontalLineToRelative(6f)
+    }
+
+    /** 账户：一张卡 */
+    val Accounts: ImageVector = lineIcon("accounts") {
+        moveTo(6f, 6f); horizontalLineToRelative(12f)
+        arcToRelative(3f, 3f, 0f, false, true, 3f, 3f); verticalLineToRelative(7f)
+        arcToRelative(3f, 3f, 0f, false, true, -3f, 3f); horizontalLineToRelative(-12f)
+        arcToRelative(3f, 3f, 0f, false, true, -3f, -3f); verticalLineToRelative(-7f)
+        arcToRelative(3f, 3f, 0f, false, true, 3f, -3f); close()
+        moveTo(3f, 10f); horizontalLineToRelative(18f)
+        moveTo(16f, 15f); horizontalLineToRelative(2f)
+    }
+
+    /** 我的：一个人 */
+    val Me: ImageVector = lineIcon("me") {
+        moveTo(15.5f, 8.5f)
+        arcToRelative(3.5f, 3.5f, 0f, true, true, -7f, 0f)
+        arcToRelative(3.5f, 3.5f, 0f, true, true, 7f, 0f); close()
+        moveTo(5f, 20f)
+        curveToRelative(1.2f, -3.6f, 4f, -5f, 7f, -5f)
+        reflectiveCurveToRelative(5.8f, 1.4f, 7f, 5f)
+    }
+
+    val Plus: ImageVector = lineIcon("plus") {
+        moveTo(12f, 5f); verticalLineToRelative(14f)
+        moveTo(5f, 12f); horizontalLineToRelative(14f)
+    }
+
+    val ChevronLeft: ImageVector = lineIcon("chevron-left") {
+        moveTo(15f, 5f); lineToRelative(-7f, 7f); lineToRelative(7f, 7f)
+    }
+
+    val ChevronRight: ImageVector = lineIcon("chevron-right") {
+        moveTo(9f, 5f); lineToRelative(7f, 7f); lineToRelative(-7f, 7f)
+    }
+}
+
+// ---------------------------------------------------------------- 顶栏
+
+/**
+ * 页面顶栏。MD：标题 20sp，副标题小字跟在后面；HyperOS：大标题 28sp，副标题在下面一行。
+ */
+@Composable
+fun VTopBar(
+    title: String,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val c = V.colors
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (V.hyper) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.text, letterSpacing = (-0.5).sp)
+                if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = c.muted)
+            }
+        } else {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text)
+                if (subtitle != null) {
+                    Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.muted,
+                        modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
+                }
+            }
+        }
+        actions()
+    }
+}
+
+/** 顶栏右边的小图标按钮 */
+@Composable
+fun VIconButton(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = V.colors
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, Modifier.size(20.dp), tint = if (enabled) c.muted else c.muted.copy(alpha = 0.3f))
+    }
+}
+
+// ---------------------------------------------------------------- 卡片、列表
+
+/** 白卡片（左右留 14dp），里面放列表行 */
+@Composable
+fun VCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(18.dp)).background(V.colors.card),
+        content = content,
+    )
+}
+
+/**
+ * 卡片里行与行之间的分割线。
+ * MD：整行细线；HyperOS：从文字处开始（左边让出图标宽度）。
+ */
+@Composable
+fun VRowDivider(iconInset: Dp = 60.dp) {
+    val start = if (V.hyper) iconInset else 14.dp
+    HorizontalDivider(Modifier.padding(start = start, end = if (V.hyper) 0.dp else 14.dp), thickness = 1.dp, color = V.colors.divider)
+}
+
+/** 组头：左边标题（如日期），右边补充（如当日小计） */
+@Composable
+fun SectionHeader(title: String, trailing: String? = null) {
+    val c = V.colors
+    val hyper = V.hyper
+    Row(
+        Modifier.fillMaxWidth().padding(start = if (hyper) 22.dp else 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), fontSize = if (hyper) 12.sp else 11.sp,
+            fontWeight = if (hyper) FontWeight.Normal else FontWeight.SemiBold, color = c.muted,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (trailing != null) {
+            Text(trailing, fontSize = if (hyper) 12.sp else 11.sp, fontWeight = if (hyper) FontWeight.Normal else FontWeight.SemiBold,
+                color = c.muted, style = Tnum, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 金额
+
+/** 带正负号的金额数字（不带币种）："-48.00" / "+3,000.00" / "500.00" */
+fun signedNumber(kind: TxKind, minor: Long, currency: String): String = when (kind) {
+    TxKind.EXPENSE -> "-"
+    TxKind.INCOME -> "+"
+    TxKind.TRANSFER -> ""
+} + Money.format(minor, currency)
+
+@Composable
+fun amountColor(kind: TxKind): Color = when (kind) {
+    TxKind.EXPENSE -> V.colors.expense
+    TxKind.INCOME -> V.colors.income
+    TxKind.TRANSFER -> V.colors.transfer
+}
+
+/**
+ * 金额：数字用等宽字体；[currency] 不为空时后面跟一个小字币种。
+ */
+@Composable
+fun AmountText(
+    number: String,
+    currency: String?,
+    color: Color,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    weight: FontWeight = FontWeight.SemiBold,
+) {
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        Text(number, color = color, fontSize = fontSize, fontWeight = weight, style = Tnum, maxLines = 1)
+        if (currency != null) {
+            Text(currency, color = color.copy(alpha = 0.7f), fontSize = fontSize * 0.55f, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, modifier = Modifier.padding(start = 3.dp, bottom = 1.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 分类图标
+
+private data class CatLook(val emoji: String, val hue: Color)
+
+private val Food = Color(0xFFF29A2E)
+private val Transport = Color(0xFF3B82F6)
+private val Shopping = Color(0xFFA855F7)
+private val Housing = Color(0xFF22A35A)
+private val Fun = Color(0xFFEC4899)
+private val Health = Color(0xFF14B8A6)
+private val Other = Color(0xFF8A8F98)
+
+/** 先按分类名对应 emoji（不动数据库）；以后分类管理加 icon 列再让用户自己选 */
+private val catLooks: Map<String, CatLook> = mapOf(
+    "餐饮" to CatLook("🍜", Food), "超市" to CatLook("🛒", Food), "外卖" to CatLook("🥡", Food),
+    "餐厅" to CatLook("🍽️", Food), "咖啡饮料" to CatLook("☕", Food),
+    "交通" to CatLook("🚇", Transport), "公共交通" to CatLook("🚌", Transport), "打车" to CatLook("🚕", Transport),
+    "加油停车" to CatLook("⛽", Transport), "机票火车" to CatLook("🚆", Transport),
+    "购物" to CatLook("🛍️", Shopping), "日用品" to CatLook("🧴", Shopping), "服饰" to CatLook("👕", Shopping),
+    "电子产品" to CatLook("📱", Shopping),
+    "住房" to CatLook("🏠", Housing), "房租" to CatLook("🔑", Housing), "水电网" to CatLook("💡", Housing),
+    "家居" to CatLook("🛋️", Housing),
+    "娱乐" to CatLook("🎮", Fun), "电影演出" to CatLook("🎬", Fun), "游戏" to CatLook("🎮", Fun),
+    "旅行" to CatLook("✈️", Fun),
+    "医疗" to CatLook("💊", Health), "药品" to CatLook("💊", Health), "看病" to CatLook("🏥", Health),
+    "订阅" to CatLook("🔁", Shopping), "教育" to CatLook("📚", Transport),
+    "人情" to CatLook("🎁", Fun), "礼物" to CatLook("🎁", Fun), "红包" to CatLook("🧧", Fun),
+    "其他" to CatLook("📦", Other),
+    "工资" to CatLook("💼", Housing), "退款" to CatLook("↩️", Housing), "转账收入" to CatLook("💸", Housing),
+    "其他收入" to CatLook("💰", Housing),
+)
+
+private fun lookFor(kind: TxKind, categoryName: String?): CatLook = when {
+    kind == TxKind.TRANSFER -> CatLook("🔄", Transport)
+    categoryName != null && catLooks.containsKey(categoryName) -> catLooks.getValue(categoryName)
+    kind == TxKind.INCOME -> CatLook("💰", Housing)
+    else -> CatLook("💳", Other)
+}
+
+/** 分类图标：彩色淡底 + emoji。MD 圆角方块，HyperOS 圆形 */
+@Composable
+fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp) {
+    val look = lookFor(kind, categoryName)
+    val shape = if (V.hyper) CircleShape else RoundedCornerShape(size / 3)
+    Box(
+        Modifier.size(size).clip(shape).background(look.hue.copy(alpha = if (V.colors.dark) 0.22f else 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(look.emoji, fontSize = (size.value * 0.5f).sp)
+    }
+}
+
+// ---------------------------------------------------------------- 分段按钮
+
+/** 分段按钮（MD / HyperOS 两种风格都用这一种：浅灰底 + 选中项白色浮起） */
+@Composable
+fun <T> VSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    val c = V.colors
+    val track = if (c.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+    val thumb = if (c.dark) Color.White.copy(alpha = 0.16f) else Color.White
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(track).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Box(
+                Modifier.weight(1f)
+                    .then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(9.dp)) else Modifier)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (on) thumb else Color.Transparent)
+                    .clickable { onSelect(value) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.text else c.muted)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 悬浮胶囊底栏
+
+data class NavItem(val label: String, val icon: ImageVector, val dot: Boolean = false)
+
+/**
+ * 页面底部的渐变：列表滑到底栏下面时渐渐淡出，而不是被一条硬边切断。
+ * 放在底栏下面一层。
+ */
+@Composable
+fun BottomScrim(modifier: Modifier = Modifier) {
+    val bg = V.colors.bg
+    Box(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to bg.copy(alpha = 0f), 0.7f to bg.copy(alpha = 0.92f), 1f to bg.copy(alpha = 0.92f)))
+            .navigationBarsPadding()
+            .height(NavHeight + NavBottomGap + 36.dp),
+    )
+}
+
+/**
+ * 悬浮胶囊底栏：左右底部留空，页面底色的半透明背景，很淡的白色内描边，又大又淡的阴影（深色模式不加阴影）。
+ * 选中项是主色约 10% 的色块。
+ */
+@Composable
+fun VFloatingNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = V.colors
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = NavBottomGap)
+            .fillMaxWidth()
+            .height(NavHeight)
+            .then(
+                if (c.navShadow.alpha > 0f) Modifier.shadow(20.dp, shape, ambientColor = c.navShadow, spotColor = c.navShadow)
+                else Modifier,
+            )
+            .clip(shape)
+            .background(c.navBg)
+            .border(0.6.dp, c.navStroke, shape)
+            .padding(horizontal = 5.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { i, item ->
+            val on = i == selected
+            val tint = if (on) c.primary else c.muted
+            Column(
+                Modifier.weight(1f).padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (on) c.primarySoft else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .padding(top = 5.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box {
+                    Icon(item.icon, null, Modifier.size(22.dp), tint = tint)
+                    if (item.dot) {
+                        Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-1).dp).size(8.dp)
+                            .clip(CircleShape).background(Color(0xFFFF3B30)))
+                    }
+                }
+                Text(item.label, fontSize = 10.sp, lineHeight = 13.sp, color = tint,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+}
