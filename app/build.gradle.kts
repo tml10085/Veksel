@@ -75,10 +75,10 @@ android {
 // Robolectric 运行时要一个安卓系统 jar。默认是测试时自己去 Maven Central 下载（没有重试，CI 上会失败），
 // 改成由 Gradle 下载（有缓存），测试用离线模式读这个目录。版本要和测试里 @Config(sdk = [34]) 对应。
 // 每个版本单独一个 configuration：放在同一个里，Gradle 会把同名模块的低版本当成冲突去掉
-val robolectricSdk34: Configuration by configurations.creating { isTransitive = false }
-val robolectricSdkMax: Configuration by configurations.creating { isTransitive = false }
+val robolectricSdk34 = configurations.create("robolectricSdk34") { isTransitive = false }
+val robolectricSdkMax = configurations.create("robolectricSdkMax") { isTransitive = false }
 val robolectricJars = layout.buildDirectory.dir("robolectric-jars")
-val copyRobolectricJars by tasks.registering(Sync::class) {
+val copyRobolectricJars = tasks.register<Sync>("copyRobolectricJars") {
     from(robolectricSdk34, robolectricSdkMax)
     into(robolectricJars)
 }
