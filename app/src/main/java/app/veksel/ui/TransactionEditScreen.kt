@@ -97,6 +97,8 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
     var missing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // 正在保存：连点「保存 / 记一笔」时只保存一次
+    var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(txId, pendingId) {
         if (txId > 0) {
@@ -326,9 +328,10 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
                     }, modifier = Modifier.weight(1f)) { Text("忽略") }
                 }
                 Button(
-                    enabled = loaded && (p == null || p.status.name == "PENDING"),
+                    enabled = loaded && !saving && (p == null || p.status.name == "PENDING"),
                     modifier = Modifier.weight(1f),
                     onClick = {
+                        if (saving) return@Button
                         val cur = if (kind == TxKind.TRANSFER && fromAccount != null) fromAccount.currency else currency.trim().uppercase()
                         val amount = AmountExpr.evaluate(amountText)
                         val minor = amount?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, cur) }
@@ -366,6 +369,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
                                 note = note.trim().ifEmpty { null },
                                 occurredAt = time,
                             )
+                        saving = true
                         scope.launch {
                             if (p != null) {
                                 repo.confirm(p, draft)

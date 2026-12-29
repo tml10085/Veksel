@@ -137,6 +137,8 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var skipDraftSave by remember { mutableStateOf(false) }
+    // 正在保存：连点「记一笔」时只记一笔
+    var saving by remember { mutableStateOf(false) }
 
     // 初始化：有 URI 参数时按 URI 预填，否则尝试恢复 30 分钟内的草稿或默认上次账户
     LaunchedEffect(launchSeq, accounts, categories) {
@@ -482,7 +484,9 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                                 ?: run { error = "算式还没输完" }
                         }
                     },
+                    submitEnabled = !saving,
                     onSubmit = {
+                        if (saving) return@QuickKeypad
                         val cur = effectiveCurrency.trim().uppercase()
                         val value = AmountExpr.evaluate(amountExpr)
                         val minor = value?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, cur) }
@@ -507,6 +511,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                         }
                         if (error != null || minor == null) return@QuickKeypad
 
+                        saving = true
                         skipDraftSave = true
                         repo.settings.clearQuickDraft()
                         repo.settings.lastQuickAccountId = accountId
@@ -572,6 +577,7 @@ private fun QuickKeypad(
     hasOperator: Boolean,
     onKey: (String) -> Unit,
     onEvaluate: () -> Unit,
+    submitEnabled: Boolean,
     onSubmit: () -> Unit,
 ) {
     val rows = listOf(
@@ -612,6 +618,7 @@ private fun QuickKeypad(
             ) { Text(".", style = MaterialTheme.typography.titleMedium) }
             Button(
                 onClick = { if (hasOperator) onEvaluate() else onSubmit() },
+                enabled = hasOperator || submitEnabled,
                 modifier = Modifier.weight(1f).height(48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) {
@@ -621,6 +628,7 @@ private fun QuickKeypad(
         if (hasOperator) {
             Button(
                 onClick = onSubmit,
+                enabled = submitEnabled,
                 modifier = Modifier.fillMaxWidth().height(44.dp),
                 shape = RoundedCornerShape(12.dp),
             ) {
