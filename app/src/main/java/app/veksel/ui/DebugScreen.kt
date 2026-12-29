@@ -41,6 +41,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.veksel.core.SampleMasker
 import app.veksel.data.CaptureStatus
 import app.veksel.data.RawCapture
 import app.veksel.vekselApp
@@ -118,6 +124,7 @@ fun RawDetailScreen(id: Long, onBack: () -> Unit) {
     val app = context.vekselApp
     val raw by remember(id) { app.repo.rawCaptures.observe(id) }.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
+    var showSample by remember { mutableStateOf(false) }
 
     Scaffold(topBar = {
         TopAppBar(
@@ -126,6 +133,7 @@ fun RawDetailScreen(id: Long, onBack: () -> Unit) {
         )
     }) { padding ->
         val r = raw ?: return@Scaffold
+        if (showSample) SampleCopyDialog(r) { showSample = false }
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -142,7 +150,7 @@ fun RawDetailScreen(id: Long, onBack: () -> Unit) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { copy(context, sampleJson(r)) }) { Text("复制为样本 JSON") }
+                Button(onClick = { showSample = true }) { Text("复制为样本 JSON") }
                 if (r.status != CaptureStatus.UNWATCHED) OutlinedButton(onClick = {
                     scope.launch {
                         val out = app.repo.reparse(r.id)
@@ -151,7 +159,7 @@ fun RawDetailScreen(id: Long, onBack: () -> Unit) {
                     }
                 }) { Text("重新解析") }
             }
-            Text("样本里的金额请先打码（保留格式：货币符号位置、小数点、千位分隔），再放进 samples/notifications/。",
+            Text("复制样本时数字会自动打码（时间日期和商户名保留），复制前可以在预览里再改。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -167,18 +175,63 @@ private fun Field(label: String, value: String?) {
 
 private val prettyJson = Json { prettyPrint = true }
 
-/** 生成 samples/notifications/ 用的样本格式（expect 留空，写规则时再填） */
-internal fun sampleJson(r: RawCapture): String = prettyJson.encodeToString(
+/**
+ * 生成 samples/notifications/ 用的样本格式（expect 留空，写规则时再填）。
+ * 样本会放进公开仓库，所以标题和正文里的数字自动打码（时间日期、商户名保留），见 [SampleMasker]。
+ */
+internal fun sampleJson(r: RawCapture, masker: SampleMasker = SampleMasker()): String = prettyJson.encodeToString(
     kotlinx.serialization.json.JsonObject.serializer(),
     buildJsonObject {
         put("packageName", r.packageName)
-        put("title", r.title)
-        put("text", r.text)
-        put("bigText", r.bigText)
+        put("title", masker.mask(r.title))
+        put("text", masker.mask(r.text))
+        put("bigText", masker.mask(r.bigText))
         put("expect", JsonNull)
-        put("note", "收到于 ${Fmt.full(r.postedAt)}；金额已打码")
+        put("note", "收到于 ${Fmt.full(r.postedAt)}；数字已自动打码（时间日期保留），商户名未改")
     },
 )
+
+/** 这条通知可能是转账：「商户」那里可能是真人的名字 */
+internal fun mightNamePerson(r: RawCapture): Boolean =
+    r.sourceId == "mobilepay" || SampleMasker.looksLikeTransfer(r.title, r.text, r.bigText)
+
+/**
+ * 复制样本前的预览：显示打码后的 JSON，可以手动再改；「换一组数字」重新随机打码。
+ */
+@Composable
+internal fun SampleCopyDialog(r: RawCapture, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember(r.id) { mutableStateOf(sampleJson(r)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("复制为样本") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("数字已自动换掉（时间日期保留）。样本会放进公开仓库，复制前请再看一眼。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (mightNamePerson(r)) {
+                    Text("这条可能是转账或收款：标题或正文里可能有对方的真实名字，请把名字改掉再复制。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { copy(context, text); onDismiss() }) { Text("复制") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { text = sampleJson(r) }) { Text("换一组数字") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
+    )
+}
 
 internal fun copy(context: Context, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java)

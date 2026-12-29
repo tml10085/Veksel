@@ -47,6 +47,8 @@ fun PendingTab(modifier: Modifier, onEdit: (Long) -> Unit) {
     val unrecognized by remember { app.repo.observeUnrecognized(UNRECOGNIZED_DAYS) }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var sampleFor by remember { mutableStateOf<RawCapture?>(null) }
+    sampleFor?.let { SampleCopyDialog(it) { sampleFor = null } }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val items = list ?: return@LazyColumn
@@ -73,7 +75,7 @@ fun PendingTab(modifier: Modifier, onEdit: (Long) -> Unit) {
             items(unrecognized, key = { "raw-${it.id}" }) { r ->
                 UnrecognizedCard(
                     r,
-                    onCopy = { copy(context, sampleJson(r)) },
+                    onCopy = { sampleFor = r },
                     onRecord = {
                         val uri = Uri.Builder().scheme("veksel").authority("dialog")
                             .apply { r.sourceId?.let { appendQueryParameter("source", it) } }
