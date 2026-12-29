@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -151,6 +152,26 @@ class RepositoryTest {
         val rows = db.transactions().observeRows(10).first()
         assertEquals("Revolut DKK", rows.first().toAccountName)
         assertEquals(67_000L, rows.first().toAmountMinor)
+    }
+
+    @Test fun crossCurrencyTransferWithoutReceivedAmountIsRejected() = runTest {
+        val bankCny = db.accounts().insert(Account(name = "工商银行", currency = "CNY"))
+        val revolutDkk = db.accounts().insert(Account(name = "Revolut DKK", currency = "DKK"))
+        val before = db.transactions().observeRows(100).first().size
+        val result = runCatching {
+            repo.saveTransaction(
+                TransactionEntity(
+                    kind = TxKind.TRANSFER,
+                    amountMinor = 70_000,
+                    currency = "CNY",
+                    accountId = bankCny,
+                    toAccountId = revolutDkk,
+                    occurredAt = t0,
+                )
+            )
+        }
+        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(before, db.transactions().observeRows(100).first().size)
     }
 
     @Test fun quickDraftPersistsWithinTtlAndExpiresAfterward() {

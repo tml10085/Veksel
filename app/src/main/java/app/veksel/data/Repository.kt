@@ -266,10 +266,18 @@ class Repository(
         id
     }
 
-    private fun normalizeTransferFields(t: TransactionEntity): TransactionEntity {
+    private suspend fun normalizeTransferFields(t: TransactionEntity): TransactionEntity {
         return if (t.kind == TxKind.TRANSFER) {
             require(t.toAccountId != null && t.toAccountId != t.accountId) { "转账必须选择不同的转入账户" }
-            t.copy(categoryId = null, toAmountMinor = t.toAmountMinor ?: t.amountMinor)
+            val toAmount = t.toAmountMinor ?: run {
+                // 只有同币种转账才能用转出金额顶上；跨币种时两边的数（甚至小数位数）都不一样
+                val toCurrency = db.accounts().get(t.toAccountId)?.currency
+                require(toCurrency == null || toCurrency.equals(t.currency, ignoreCase = true)) {
+                    "跨币种转账要填转入金额（$toCurrency）"
+                }
+                t.amountMinor
+            }
+            t.copy(categoryId = null, toAmountMinor = toAmount)
         } else {
             t.copy(toAccountId = null, toAmountMinor = null)
         }
