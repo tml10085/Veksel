@@ -75,6 +75,10 @@ jobs:
           VEKSEL_VERSION: ${{ inputs.version }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
+      # 依赖库可能通过清单合并带进权限（例如 INTERNET）：打出来的 APK 只许有白名单里的权限
+      - name: Check permissions
+        run: bash .github/scripts/check-permissions.sh
+
       - name: Rename APK
         if: github.event_name != 'pull_request'
         run: cp app/build/outputs/apk/release/app-release.apk "Veksel-${{ inputs.version || github.run_number }}.apk"
