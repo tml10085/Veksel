@@ -36,6 +36,8 @@ class PaymentListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         // 兜底：部分国产系统偶发漏投递 onNotificationPosted，且支付通知几十秒后会被原 app 自动撤回；
         // 撤回瞬间 extras 仍完整，已处理过的通知会被 repo.capture 的同 key 防重自动跳过。
+        // 很久以前推送、一直留在通知栏的旧通知被划掉时不处理，免得突然冒出一笔旧的待确认。
+        if (!shouldRescueRemoved(sbn.postTime, System.currentTimeMillis())) return
         handle(sbn)
     }
 
@@ -76,6 +78,12 @@ class PaymentListenerService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "PaymentListener"
+
+        /** 被撤回或划掉的通知，只补救这么久以内推送的 */
+        const val REMOVED_RESCUE_MAX_AGE_MILLIS = 24 * 60 * 60_000L
+
+        fun shouldRescueRemoved(postTime: Long, now: Long): Boolean =
+            postTime > 0 && now - postTime <= REMOVED_RESCUE_MAX_AGE_MILLIS
 
         /** 监听服务当前是否连着（进程被杀后重置为 false） */
         val connected = MutableStateFlow(false)
