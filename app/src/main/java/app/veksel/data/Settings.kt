@@ -136,6 +136,26 @@ class Settings(context: Context) {
         _dynamicColor.value = on
     }
 
+    private val _expenseRed = MutableStateFlow(prefs.getBoolean(KEY_EXPENSE_RED, false))
+
+    /** 支出金额用红色（默认关：支出用正文颜色，红色只留给警告） */
+    val expenseRed: StateFlow<Boolean> = _expenseRed
+
+    fun setExpenseRed(on: Boolean) {
+        prefs.edit().putBoolean(KEY_EXPENSE_RED, on).apply()
+        _expenseRed.value = on
+    }
+
+    private val _hideAmounts = MutableStateFlow(prefs.getBoolean(KEY_HIDE_AMOUNTS, false))
+
+    /** 隐藏金额（给别人看手机、截图时用）：首页汇总、流水、账户、统计里的金额显示成 •••• */
+    val hideAmounts: StateFlow<Boolean> = _hideAmounts
+
+    fun setHideAmounts(on: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_AMOUNTS, on).apply()
+        _hideAmounts.value = on
+    }
+
     /** 上次导出备份的时间；0 表示从没导出过 */
     var lastExportAt: Long
         get() = prefs.getLong(KEY_LAST_EXPORT, 0L)
@@ -226,6 +246,8 @@ class Settings(context: Context) {
         const val KEY_UI_STYLE = "ui_style"
         const val KEY_DARK_MODE = "dark_mode"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_EXPENSE_RED = "expense_red"
+        const val KEY_HIDE_AMOUNTS = "hide_amounts"
         const val QUICK_DRAFT_TTL_MILLIS = 30 * 60_000L
     }
 }

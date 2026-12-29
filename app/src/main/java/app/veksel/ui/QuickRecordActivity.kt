@@ -6,6 +6,12 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -413,8 +419,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                .background(c.card)
+                .vSurface(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), c.raised)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -469,8 +474,9 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                     Text(
                         amountExpr.ifEmpty { "0" },
                         color = if (amountExpr.isEmpty()) c.faint else amountColor(kind).takeIf { kind != TxKind.EXPENSE } ?: c.text,
-                        fontSize = 34.sp, fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1,
-                        textAlign = TextAlign.End,
+                        // 位数多了字号跟着变小，不会撑出一行
+                        fontSize = amountFontSize(amountExpr.length), fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1,
+                        letterSpacing = (-0.5).sp, textAlign = TextAlign.End,
                     )
                 }
                 if (AmountExpr.hasOperator(amountExpr)) {
@@ -683,10 +689,19 @@ private fun Key(
         KeyStyle.OPERATOR -> c.primarySoft to c.primary
         KeyStyle.GO -> c.primary to c.onPrimary
     }
+    // 按下时缩小一点 + 轻振动；「记一笔」用确认振动
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, tween(90), label = "key")
+    val haptic = LocalHapticFeedback.current
     Box(
-        modifier.height(50.dp).clip(RoundedCornerShape(if (V.hyper) 16.dp else 12.dp))
+        modifier.height(50.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(if (V.hyper) 16.dp else 12.dp))
             .background(if (enabled) bg else bg.copy(alpha = bg.alpha * 0.5f))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled) {
+                haptic.performHapticFeedback(if (style == KeyStyle.GO) HapticFeedbackType.Confirm else HapticFeedbackType.KeyboardTap)
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -699,6 +714,14 @@ private fun Key(
 }
 
 private enum class KeyStyle { NUMBER, OPERATOR, GO }
+
+/** 速记金额大字的字号：越长越小 */
+private fun amountFontSize(length: Int) = when {
+    length <= 9 -> 34.sp
+    length <= 12 -> 28.sp
+    length <= 15 -> 23.sp
+    else -> 19.sp
+}
 
 @Composable
 private fun QuickKeypad(

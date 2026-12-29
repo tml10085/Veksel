@@ -1,6 +1,11 @@
 package app.veksel.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -253,7 +258,7 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             if (sd != null && YearMonth.from(sd) == month) {
                 val dayRows = filtered.filter { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() == sd }
                 item(key = "day-h") {
-                    SectionHeader("${sd.monthValue}月${sd.dayOfMonth}日 · ${dayRows.size} 笔", daySubtotal(dayRows, base, true))
+                    SectionHeader("${sd.monthValue}月${sd.dayOfMonth}日 · ${dayRows.size} 笔", daySubtotal(dayRows, base, true)?.let { money(it) })
                 }
                 item(key = "day") {
                     if (dayRows.isEmpty()) {
@@ -341,7 +346,10 @@ private fun Overview(conv: List<Conv>, base: String, label: String, days: Int?) 
             cur to (e to i)
         }
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-        Text("$label 支出 · 折合 $base", color = c.muted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("$label 支出 · 折合 $base", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
+            HideAmountsToggle()
+        }
         AmountText(Money.format(expense, base), base, c.text, 30.sp, weight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             OverviewNumber("收入", Money.format(income, base), c.income)
@@ -351,12 +359,12 @@ private fun Overview(conv: List<Conv>, base: String, label: String, days: Int?) 
         Text("共 ${conv.size} 笔（不含转账）", color = c.faint, fontSize = 11.sp)
         if (foreign.isNotEmpty()) {
             Text(
-                "其中外币原额：" + foreign.joinToString("；") { (cur, ei) ->
+                money("其中外币原额：" + foreign.joinToString("；") { (cur, ei) ->
                     listOfNotNull(
                         ei.first.takeIf { it != 0L }?.let { "支出 ${Money.format(it, cur)}" },
                         ei.second.takeIf { it != 0L }?.let { "收入 ${Money.format(it, cur)}" },
                     ).joinToString(" ").let { "$cur $it" }
-                },
+                }),
                 color = c.muted, fontSize = 12.sp, lineHeight = 17.sp, style = Tnum,
             )
         }
@@ -370,7 +378,7 @@ private fun Overview(conv: List<Conv>, base: String, label: String, days: Int?) 
 private fun OverviewNumber(label: String, value: String, color: Color) {
     Column {
         Text(label, color = V.colors.muted, fontSize = 11.sp)
-        Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tnum, maxLines = 1)
+        Text(money(value), color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tnum, maxLines = 1)
     }
 }
 
@@ -422,6 +430,16 @@ private fun CategoryPanel(
 ) {
     val c = V.colors
     val total = slices.sumOf { it.amount }
+    // 第一层：点一下先高亮这一块（中间显示它的金额），再点一下才进二级分类
+    var highlight by remember(slices.map { it.key }, drilledName) { mutableStateOf<Long?>(null) }
+    val selected = if (drilledName == null) highlight else selectedChild
+    val tap: (Long) -> Unit = { key ->
+        if (drilledName == null) {
+            if (highlight == key) onPick(key) else highlight = key
+        } else onPick(key)
+    }
+    val focus = slices.firstOrNull { it.key == selected }
+
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         VSegmented(listOf(TxKind.EXPENSE to "支出分类", TxKind.INCOME to "收入分类"), kind, onKind)
         if (drilledName != null) {
@@ -431,24 +449,31 @@ private fun CategoryPanel(
             }
         }
         Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-            Donut(slices, total, selectedChild)
+            Donut(slices, total, selected, onTap = tap)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(drilledName ?: if (kind == TxKind.EXPENSE) "总支出" else "总收入", color = c.muted, fontSize = 12.sp,
+                val label = focus?.name ?: drilledName ?: if (kind == TxKind.EXPENSE) "总支出" else "总收入"
+                Text(label, color = c.muted, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 50.dp))
-                Text(Money.format(total, base), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1)
-                Text(base, color = c.faint, fontSize = 11.sp)
+                Text(money(Money.format(focus?.amount ?: total, base)), color = c.text, fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1, letterSpacing = (-0.3).sp)
+                Text(
+                    if (focus != null && total > 0) base + " · " + percent(focus.amount, total) else base,
+                    color = c.faint, fontSize = 11.sp,
+                )
             }
         }
         if (slices.isEmpty()) {
             Text("这段时间没有${if (kind == TxKind.EXPENSE) "支出" else "收入"}", color = c.muted, fontSize = 13.sp)
+        } else if (drilledName == null) {
+            Text(if (highlight == null) "点一个分类高亮，再点一次看二级分类" else "再点一次「${focus?.name ?: ""}」看二级分类和明细",
+                color = c.faint, fontSize = 11.sp)
         }
         slices.forEachIndexed { i, s ->
-            val pct = if (total > 0) s.amount * 100.0 / total else 0.0
-            val on = selectedChild == s.key
+            val on = selected == s.key
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .background(if (on) c.primarySoft else Color.Transparent)
-                    .clickable { onPick(s.key) }
+                    .clickable { tap(s.key) }
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -457,35 +482,61 @@ private fun CategoryPanel(
                 CategoryIcon(kind, s.catName, 30.dp, s.icon)
                 Column(Modifier.weight(1f)) {
                     Text(s.name, color = c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${s.count} 笔 · " + String.format(java.util.Locale.ROOT, "%.1f%%", pct), color = c.faint, fontSize = 11.sp)
+                    Text("${s.count} 笔 · " + percent(s.amount, total), color = c.faint, fontSize = 11.sp)
                 }
-                Text(Money.format(s.amount, base), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = Tnum)
-                if (drilledName == null) Text("›", color = c.muted, fontSize = 15.sp)
+                Text(money(Money.format(s.amount, base)), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = Tnum)
+                if (drilledName == null) Text("›", color = if (on) c.primary else c.muted, fontSize = 15.sp)
             }
         }
     }
 }
 
+private fun percent(part: Long, total: Long): String =
+    if (total <= 0) "0%" else String.format(java.util.Locale.ROOT, "%.1f%%", part * 100.0 / total)
+
+/** 环形图：进来时从 0 画到实际比例（0.7 秒）；选中的一块正常，其他变淡；点圆环也能选 */
 @Composable
-private fun Donut(slices: List<Slice>, total: Long, selected: Long?) {
+private fun Donut(slices: List<Slice>, total: Long, selected: Long?, onTap: (Long) -> Unit) {
     val track = V.colors.divider
-    Canvas(Modifier.size(196.dp)) {
-        val stroke = 26.dp.toPx()
+    val progress = remember(slices.map { it.key to it.amount }) { Animatable(0f) }
+    LaunchedEffect(progress) { progress.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
+    val ringWidth = 26.dp
+    Canvas(
+        Modifier.size(196.dp).pointerInput(slices, total) {
+            detectTapGestures { pos ->
+                if (total <= 0L) return@detectTapGestures
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val dx = pos.x - cx
+                val dy = pos.y - cy
+                val r = kotlin.math.sqrt(dx * dx + dy * dy)
+                val outer = size.width / 2f
+                if (r < outer - ringWidth.toPx() - 8.dp.toPx() || r > outer + 4.dp.toPx()) return@detectTapGestures
+                // 从 12 点方向顺时针量角度
+                val deg = (Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()) + 90.0 + 360.0) % 360.0
+                var acc = 0.0
+                for (s in slices) {
+                    acc += s.amount.toDouble() / total.toDouble() * 360.0
+                    if (deg <= acc) { onTap(s.key); break }
+                }
+            }
+        },
+    ) {
+        val stroke = ringWidth.toPx()
         val topLeft = Offset(stroke / 2, stroke / 2)
         val arc = Size(size.width - stroke, size.height - stroke)
-        if (total <= 0L || slices.isEmpty()) {
-            drawArc(track, 0f, 360f, useCenter = false, topLeft = topLeft, size = arc, style = Stroke(stroke))
-            return@Canvas
-        }
+        drawArc(track, 0f, 360f, useCenter = false, topLeft = topLeft, size = arc, style = Stroke(stroke))
+        if (total <= 0L || slices.isEmpty()) return@Canvas
         val gap = if (slices.size > 1) 1.2f else 0f
+        val p = progress.value
         var start = -90f
         slices.forEachIndexed { i, s ->
-            val sweep = s.amount.toFloat() / total.toFloat() * 360f
+            val sweep = s.amount.toFloat() / total.toFloat() * 360f * p
             val dim = selected != null && selected != s.key
             drawArc(
-                SLICE_COLORS[i % SLICE_COLORS.size].copy(alpha = if (dim) 0.35f else 1f),
+                SLICE_COLORS[i % SLICE_COLORS.size].copy(alpha = if (dim) 0.3f else 1f),
                 startAngle = start + gap / 2,
-                sweepAngle = (sweep - gap).coerceAtLeast(0.6f),
+                sweepAngle = (sweep - gap).coerceAtLeast(0.01f),
                 useCenter = false,
                 topLeft = topLeft,
                 size = arc,
@@ -535,9 +586,9 @@ private fun CalendarPanel(
 
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row {
-            Text("支出 ${Money.format(expense.values.sum(), base)}", Modifier.weight(1f), color = c.expense, fontSize = 13.sp,
+            Text(money("支出 ${Money.format(expense.values.sum(), base)}"), Modifier.weight(1f), color = c.expense, fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold, style = Tnum)
-            Text("收入 ${Money.format(income.values.sum(), base)} $base", color = c.income, fontSize = 13.sp,
+            Text(money("收入 ${Money.format(income.values.sum(), base)} $base"), color = c.income, fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold, style = Tnum)
         }
         Row(Modifier.fillMaxWidth()) {
@@ -599,10 +650,10 @@ private fun DayCell(
             },
         )
         if (expense != null && expense > 0) {
-            Text("-" + compact(expense, base), color = c.expense, fontSize = 9.sp, maxLines = 1, style = Tnum)
+            Text(money("-" + compact(expense, base)), color = c.expense, fontSize = 9.sp, maxLines = 1, style = Tnum)
         }
         if (income != null && income > 0) {
-            Text("+" + compact(income, base), color = c.income, fontSize = 9.sp, maxLines = 1, style = Tnum)
+            Text(money("+" + compact(income, base)), color = c.income, fontSize = 9.sp, maxLines = 1, style = Tnum)
         }
     }
 }

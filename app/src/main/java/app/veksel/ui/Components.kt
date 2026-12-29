@@ -31,6 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.platform.LocalContext
+import app.veksel.vekselApp
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -135,6 +142,26 @@ object VIcons {
         moveTo(5f, 9f); lineToRelative(7f, 7f); lineToRelative(7f, -7f)
     }
 
+    val Eye: ImageVector = lineIcon("eye") {
+        moveTo(2.5f, 12f)
+        curveToRelative(2.2f, -4.2f, 5.6f, -6.5f, 9.5f, -6.5f)
+        reflectiveCurveToRelative(7.3f, 2.3f, 9.5f, 6.5f)
+        curveToRelative(-2.2f, 4.2f, -5.6f, 6.5f, -9.5f, 6.5f)
+        reflectiveCurveToRelative(-7.3f, -2.3f, -9.5f, -6.5f); close()
+        moveTo(15f, 12f)
+        arcToRelative(3f, 3f, 0f, true, true, -6f, 0f)
+        arcToRelative(3f, 3f, 0f, true, true, 6f, 0f); close()
+    }
+
+    val EyeOff: ImageVector = lineIcon("eye-off") {
+        moveTo(2.5f, 12f)
+        curveToRelative(2.2f, -4.2f, 5.6f, -6.5f, 9.5f, -6.5f)
+        reflectiveCurveToRelative(7.3f, 2.3f, 9.5f, 6.5f)
+        curveToRelative(-2.2f, 4.2f, -5.6f, 6.5f, -9.5f, 6.5f)
+        reflectiveCurveToRelative(-7.3f, -2.3f, -9.5f, -6.5f); close()
+        moveTo(4f, 4f); lineTo(20f, 20f)
+    }
+
     /** 统计：三根柱子 */
     val Chart: ImageVector = lineIcon("chart") {
         moveTo(5f, 20f); verticalLineToRelative(-7f)
@@ -235,13 +262,43 @@ fun VIconButton(icon: ImageVector, description: String, enabled: Boolean = true,
 
 // ---------------------------------------------------------------- 卡片、列表
 
+/**
+ * 卡片表面：圆角 + 底色，深色模式再加 0.5dp 细描边（[VColors.stroke]）。
+ * 所有卡片、面板都用它，深色模式下卡片才不会和底色糊成一片。
+ */
+@Composable
+fun Modifier.vSurface(shape: Shape = RoundedCornerShape(18.dp), color: Color = V.colors.card): Modifier {
+    val stroke = V.colors.stroke
+    return this.clip(shape).background(color)
+        .then(if (stroke.alpha > 0f) Modifier.border(0.5.dp, stroke, shape) else Modifier)
+}
+
 /** 白卡片（左右留 14dp），里面放列表行 */
 @Composable
 fun VCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(18.dp)).background(V.colors.card),
+        modifier.fillMaxWidth().padding(horizontal = 14.dp).vSurface(),
         content = content,
     )
+}
+
+private val AMOUNT_RUN = Regex("[0-9][0-9,.]*")
+
+/** 「隐藏金额」开着时把文字里的数字换成 ••••（日期等不含金额的文字不要用它） */
+@Composable
+fun money(s: String): String = if (LocalHideAmounts.current) AMOUNT_RUN.replace(s, "••••") else s
+
+/** 眼睛：显示/隐藏金额的开关 */
+@Composable
+fun HideAmountsToggle(tint: Color = V.colors.muted) {
+    val settings = LocalContext.current.vekselApp.repo.settings
+    val hidden = LocalHideAmounts.current
+    Box(
+        Modifier.size(32.dp).clip(CircleShape).clickable { settings.setHideAmounts(!hidden) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (hidden) VIcons.EyeOff else VIcons.Eye, if (hidden) "显示金额" else "隐藏金额", Modifier.size(18.dp), tint = tint)
+    }
 }
 
 /**
@@ -300,9 +357,24 @@ fun AmountText(
     fontSize: TextUnit,
     modifier: Modifier = Modifier,
     weight: FontWeight = FontWeight.SemiBold,
+    /** false：不受「隐藏金额」影响（例如正在输入的金额） */
+    maskable: Boolean = true,
 ) {
+    val hidden = LocalHideAmounts.current && maskable
+    val big = fontSize.value >= 20f
+    // 大金额：小数部分小一号（先看到量级），字距收紧一点
+    val dot = number.lastIndexOf('.')
+    val text = when {
+        hidden -> AnnotatedString("••••")
+        big && dot > 0 -> buildAnnotatedString {
+            append(number.substring(0, dot))
+            withStyle(SpanStyle(fontSize = fontSize * 0.72f)) { append(number.substring(dot)) }
+        }
+        else -> AnnotatedString(number)
+    }
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text(number, color = color, fontSize = fontSize, fontWeight = weight, style = Tnum, maxLines = 1)
+        Text(text, color = color, fontSize = fontSize, fontWeight = weight, style = Tnum, maxLines = 1,
+            letterSpacing = if (big) (-0.5).sp else TextUnit.Unspecified)
         if (currency != null) {
             Text(currency, color = color.copy(alpha = 0.7f), fontSize = fontSize * 0.55f, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, modifier = Modifier.padding(start = 3.dp, bottom = 1.dp))

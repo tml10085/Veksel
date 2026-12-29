@@ -226,7 +226,7 @@ fun SettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit)
 /** 一组入口行（白卡片） */
 @Composable
 internal fun EntryGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(V.colors.card), content = content)
+    Column(Modifier.fillMaxWidth().vSurface(), content = content)
 }
 
 /** 入口行：左边标题，右边状态小字 + 箭头。ok=true 绿色，false 红色，null 灰色 */
@@ -254,8 +254,10 @@ private fun StyleCard() {
     val style by settings.uiStyle.collectAsState()
     val dark by settings.darkMode.collectAsState()
     val dynamic by settings.dynamicColor.collectAsState()
+    val expenseRed by settings.expenseRed.collectAsState()
+    val hidden by settings.hideAmounts.collectAsState()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(16.dp),
+        Modifier.fillMaxWidth().vSurface().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("界面风格", color = c.muted, fontSize = 12.sp)
@@ -276,6 +278,20 @@ private fun StyleCard() {
                 onCheckedChange = settings::setDynamicColor,
                 enabled = canDynamic && style == UiStyle.MD,
             )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("支出金额用红色", color = c.text, fontSize = 15.sp)
+                Text("关着时支出用正文颜色，红色只留给警告", color = c.muted, fontSize = 12.sp)
+            }
+            Switch(checked = expenseRed, onCheckedChange = settings::setExpenseRed)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("隐藏金额", color = c.text, fontSize = 15.sp)
+                Text("给别人看手机、截图时用；首页汇总卡上的眼睛也能切换", color = c.muted, fontSize = 12.sp)
+            }
+            Switch(checked = hidden, onCheckedChange = settings::setHideAmounts)
         }
     }
 }

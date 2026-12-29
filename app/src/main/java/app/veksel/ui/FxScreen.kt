@@ -53,7 +53,7 @@ import java.time.LocalDate
 @Composable
 internal fun VPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(V.colors.card).padding(16.dp),
+        modifier.fillMaxWidth().vSurface().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )

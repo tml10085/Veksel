@@ -66,7 +66,10 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
                 if (r == null) { missing++; 0L } else Fx.convertMinor(minor, cur, r, base)
             }
             VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                Text("净资产 · 按今天的汇率折合", color = c.muted, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("净资产 · 按今天的汇率折合", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
+                    HideAmountsToggle()
+                }
                 AmountText(Money.format(total, base), base, c.text, 28.sp, weight = FontWeight.Bold)
                 if (missing > 0) Text("$missing 种币种没有汇率，没算进去", color = c.warnText, fontSize = 12.sp)
             }
@@ -77,7 +80,7 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
         for ((currency, list) in groups) {
             val total = groupTotals.first { it.first == currency }.second
             item(key = "h$currency") {
-                SectionHeader(currency, "合计 ${Money.format(total, currency)} $currency")
+                SectionHeader(currency, money("合计 ${Money.format(total, currency)} $currency"))
             }
             item(key = "g$currency") {
                 VCard {

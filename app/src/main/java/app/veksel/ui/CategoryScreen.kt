@@ -121,7 +121,7 @@ fun CategoryScreen(onBack: () -> Unit) {
             Text(
                 "＋ 添加一级分类",
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(c.card)
+                    .vSurface()
                     .clickable { editing = Category(name = "", kind = kind) }
                     .padding(16.dp),
                 color = c.primary, fontSize = 15.sp, fontWeight = FontWeight.Medium,

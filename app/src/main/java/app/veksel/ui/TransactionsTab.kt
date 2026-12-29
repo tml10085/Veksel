@@ -150,7 +150,7 @@ fun TransactionsTab(
         val days = list.groupBy { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
         val today = LocalDate.now(zone)
         for ((day, dayRows) in days) {
-            item(key = "h$day") { SectionHeader(dayLabel(day, today, hyper), daySubtotal(dayRows, base, converted)) }
+            item(key = "h$day") { SectionHeader(dayLabel(day, today, hyper), daySubtotal(dayRows, base, converted)?.let { money(it) }) }
             item(key = "d$day") {
                 VCard {
                     dayRows.forEachIndexed { i, r ->
@@ -266,8 +266,11 @@ private fun SummaryCard(s: SummaryData, onClick: () -> Unit) {
             .clip(RoundedCornerShape(20.dp)).background(c.primary).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Text(if (s.converted) "本月支出 · 折合 ${main.currency}" else "本月支出 · ${main.currency}",
-            color = onCard.copy(alpha = 0.75f), fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (s.converted) "本月支出 · 折合 ${main.currency}" else "本月支出 · ${main.currency}",
+                Modifier.weight(1f), color = onCard.copy(alpha = 0.75f), fontSize = 11.sp)
+            HideAmountsToggle(onCard.copy(alpha = 0.75f))
+        }
         AmountText(Money.format(main.expense, main.currency), main.currency, onCard, 26.sp,
             Modifier.padding(top = 2.dp, bottom = 10.dp), weight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -277,9 +280,9 @@ private fun SummaryCard(s: SummaryData, onClick: () -> Unit) {
         s.others.forEach { t ->
             HorizontalDivider(Modifier.padding(top = 10.dp, bottom = 8.dp), color = onCard.copy(alpha = 0.18f))
             Row(Modifier.fillMaxWidth()) {
-                Text((if (s.converted) "其中 " else "") + "${t.currency} 支出 ${Money.format(t.expense, t.currency)}", Modifier.weight(1f),
+                Text(money((if (s.converted) "其中 " else "") + "${t.currency} 支出 ${Money.format(t.expense, t.currency)}"), Modifier.weight(1f),
                     color = onCard.copy(alpha = 0.85f), fontSize = 11.sp, style = Tnum)
-                Text("收入 ${Money.format(t.income, t.currency)}", color = onCard.copy(alpha = 0.85f), fontSize = 11.sp, style = Tnum)
+                Text(money("收入 ${Money.format(t.income, t.currency)}"), color = onCard.copy(alpha = 0.85f), fontSize = 11.sp, style = Tnum)
             }
         }
         if (s.unconverted > 0) {
@@ -293,7 +296,7 @@ private fun SummaryCard(s: SummaryData, onClick: () -> Unit) {
 private fun SummarySplit(label: String, value: String, color: Color) {
     Column {
         Text(label, color = color.copy(alpha = 0.75f), fontSize = 11.sp)
-        Text(value, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold, style = Tnum, modifier = Modifier.padding(top = 2.dp))
+        Text(money(value), color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold, style = Tnum, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -307,17 +310,20 @@ private fun SummaryTiles(s: SummaryData, onClick: () -> Unit) {
     val main = s.main
     Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).clickable(onClick = onClick)
+            Modifier.fillMaxWidth().vSurface().clickable(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            Text(if (s.converted) "本月支出 · 折合" else "本月支出", color = c.muted, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (s.converted) "本月支出 · 折合" else "本月支出", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
+                HideAmountsToggle()
+            }
             AmountText(Money.format(main.expense, main.currency), main.currency, c.text, 32.sp,
                 Modifier.padding(top = 2.dp), weight = FontWeight.Bold)
             val others = s.others.filter { it.expense != 0L }
             if (others.isNotEmpty()) {
                 Text(
-                    (if (s.converted) "其中 " else "") +
-                        others.joinToString("   ") { "${it.currency} ${Money.format(it.expense, it.currency)}" },
+                    money((if (s.converted) "其中 " else "") +
+                        others.joinToString("   ") { "${it.currency} ${Money.format(it.expense, it.currency)}" }),
                     color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, style = Tnum,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -337,9 +343,9 @@ private fun SummaryTiles(s: SummaryData, onClick: () -> Unit) {
 @Composable
 private fun SmallTile(label: String, value: String, color: Color, modifier: Modifier) {
     val c = V.colors
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(c.card).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(modifier.vSurface().padding(horizontal = 14.dp, vertical = 12.dp)) {
         Text(label, color = c.muted, fontSize = 11.sp)
-        Text(value, color = color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, style = Tnum,
+        Text(money(value), color = color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, style = Tnum,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
 }
@@ -352,7 +358,7 @@ private fun PendingBanner(count: Int, onClick: () -> Unit) {
     val c = V.colors
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(if (V.hyper) 18.dp else 14.dp)).background(c.warnBg).clickable(onClick = onClick)
+            .vSurface(RoundedCornerShape(if (V.hyper) 18.dp else 14.dp), c.warnBg).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

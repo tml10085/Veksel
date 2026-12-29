@@ -141,7 +141,7 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
                         color = c.faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 AmountText(signedNumber(p.kind, p.amountMinor, p.currency), p.currency, amountColor(p.kind), 18.sp,
-                    weight = FontWeight.Bold)
+                    weight = FontWeight.Bold, maskable = false) // 核对时要看得到金额
             }
             if (p.needsReview) {
                 Text("没认出来，请核对：规则没匹配上，金额是从原文里找的。请点「修改」确认金额和方向。",

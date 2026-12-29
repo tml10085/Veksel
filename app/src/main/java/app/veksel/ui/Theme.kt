@@ -53,6 +53,13 @@ data class VColors(
     val navBg: Color,
     val navStroke: Color,
     val navShadow: Color,
+    /**
+     * 比卡片再高一级的表面：速记面板、弹窗、卡片里的高亮块。
+     * 深色模式靠亮度分层（底色 → 卡片 → 这一级），不用阴影；浅色模式和卡片一样是白色。
+     */
+    val raised: Color = card,
+    /** 卡片的 0.5dp 细描边：深色模式里让卡片和底色分开；浅色模式不要（透明） */
+    val stroke: Color = Color.Transparent,
 ) {
     /** 选中项、标签用的主色淡色块（约 10%） */
     val primarySoft: Color get() = primary.copy(alpha = if (dark) 0.18f else 0.10f)
@@ -64,7 +71,8 @@ private val MdLight = VColors(
     primary = Color(0xFF1F6E5A), onPrimary = Color.White,
     text = Color(0xFF17201C), muted = Color(0xFF5F6B66), faint = Color(0xFF8A9590),
     divider = Color(0xFFEEF1EF),
-    expense = Color(0xFFC2412D), income = Color(0xFF2E7D32), transfer = Color(0xFF1D64B8),
+    // 收入绿偏黄一点，和主色（墨绿）分开
+    expense = Color(0xFFC2412D), income = Color(0xFF2F9E44), transfer = Color(0xFF1D64B8),
     warnBg = Color(0xFFFFF3DC), warnText = Color(0xFF6B4A00), warnDot = Color(0xFFE7A21B),
     navBg = Color(0xFFFAFCFA).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.9f),
     navShadow = Color(0xFF173228).copy(alpha = 0.10f),
@@ -72,14 +80,15 @@ private val MdLight = VColors(
 
 private val MdDark = VColors(
     dark = true,
-    bg = Color(0xFF0F1513), card = Color(0xFF1A211E),
+    bg = Color(0xFF0C110F), card = Color(0xFF171E1B),
     primary = Color(0xFF8BD5BE), onPrimary = Color(0xFF00382C),
     text = Color(0xFFE3EAE6), muted = Color(0xFFA9B5AF), faint = Color(0xFF7F8B85),
     divider = Color(0xFF26302C),
-    expense = Color(0xFFFF8A75), income = Color(0xFF7FD18B), transfer = Color(0xFF8AB8FF),
+    expense = Color(0xFFFF8A75), income = Color(0xFF9BDB6E), transfer = Color(0xFF8AB8FF),
     warnBg = Color(0xFF3A2E12), warnText = Color(0xFFF3D28A), warnDot = Color(0xFFE7A21B),
-    navBg = Color(0xFF1A211E).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
+    navBg = Color(0xFF171E1B).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
     navShadow = Color.Transparent,
+    raised = Color(0xFF212A26), stroke = Color.White.copy(alpha = 0.07f),
 )
 
 private val HyperLight = VColors(
@@ -105,10 +114,14 @@ private val HyperDark = VColors(
     warnBg = Color(0xFF1C1C1E), warnText = Color.White, warnDot = Color(0xFFFF8A33),
     navBg = Color(0xFF1C1C1E).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
     navShadow = Color.Transparent,
+    raised = Color(0xFF2C2C2E), stroke = Color.White.copy(alpha = 0.06f),
 )
 
 val LocalVColors = staticCompositionLocalOf { MdLight }
 val LocalUiStyle = staticCompositionLocalOf { UiStyle.MD }
+
+/** 「隐藏金额」开着时为 true：金额显示成 •••• */
+val LocalHideAmounts = staticCompositionLocalOf { false }
 
 /** 当前风格的颜色（在 [VekselTheme] 里面用） */
 object V {
@@ -124,6 +137,8 @@ fun VekselTheme(content: @Composable () -> Unit) {
     val style by settings.uiStyle.collectAsState()
     val darkMode by settings.darkMode.collectAsState()
     val dynamic by settings.dynamicColor.collectAsState()
+    val expenseRed by settings.expenseRed.collectAsState()
+    val hideAmounts by settings.hideAmounts.collectAsState()
     val dark = when (darkMode) {
         DarkMode.SYSTEM -> isSystemInDarkTheme()
         DarkMode.LIGHT -> false
@@ -141,10 +156,17 @@ fun VekselTheme(content: @Composable () -> Unit) {
             primary = d.primary, onPrimary = d.onPrimary,
             bg = d.surfaceContainerLow, card = d.surfaceContainerLowest.takeIf { !dark } ?: d.surfaceContainer,
             navBg = (if (dark) d.surfaceContainer else d.surfaceContainerLowest).copy(alpha = 0.90f),
+            raised = if (dark) d.surfaceContainerHigh else d.surfaceContainerLowest,
         )
     }
+    // 支出颜色：默认用正文颜色（一屏大多是支出，满屏红字太吵），红色留给警告；用户可以打开「支出用红色」
+    colors = when {
+        !expenseRed -> colors.copy(expense = colors.text)
+        style == UiStyle.HYPER -> colors.copy(expense = if (dark) Color(0xFFFF6B6B) else Color(0xFFE5484D))
+        else -> colors
+    }
 
-    CompositionLocalProvider(LocalVColors provides colors, LocalUiStyle provides style) {
+    CompositionLocalProvider(LocalVColors provides colors, LocalUiStyle provides style, LocalHideAmounts provides hideAmounts) {
         MaterialTheme(colorScheme = materialScheme(colors), shapes = VShapes, content = content)
     }
 }
@@ -175,8 +197,10 @@ private fun materialScheme(c: VColors): ColorScheme {
         onSurfaceVariant = c.muted,
         surfaceContainerLowest = c.card,
         surfaceContainerLow = c.card,
-        surfaceContainer = c.card,
-        surfaceContainerHigh = c.card,
+        // 弹窗（surfaceContainerHigh）、下拉菜单（surfaceContainer）用高一级的表面；
+        // Material 3 的 Card 用 surfaceContainerHighest，保持和卡片一样
+        surfaceContainer = c.raised,
+        surfaceContainerHigh = c.raised,
         surfaceContainerHighest = c.card,
         outlineVariant = c.divider,
     )
