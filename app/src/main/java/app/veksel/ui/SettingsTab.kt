@@ -143,7 +143,7 @@ fun SettingsTab(modifier: Modifier, onDebug: () -> Unit) {
                     }
                 }
                 Text(
-                    "外部 URL 调用：veksel://dialog?amount=25.5&currency=CNY&merchant=店名（兼容 xxjz://api/dialog）",
+                    "外部 URL 调用：veksel://dialog?amount=25.5&currency=CNY&merchant=店名（只预填，点「记一笔」才入账）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

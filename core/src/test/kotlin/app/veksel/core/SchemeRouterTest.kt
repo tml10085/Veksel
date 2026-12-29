@@ -16,19 +16,19 @@ class SchemeRouterTest {
         assertNull(req.currency)
     }
 
-    @Test fun prefilledDialogSupportsExpressionsAndAliases() {
+    @Test fun prefilledDialogSupportsExpressions() {
         val req = SchemeRouter.parse(
             scheme = "veksel",
-            host = "api",
-            path = "/dialog",
+            host = "dialog",
+            path = null,
             params = mapOf(
-                "type" to "支出",
+                "kind" to "支出",
                 "amount" to "35.5-5",
                 "currency" to "cny",
-                "shopName" to "全家便利店",
-                "accountName" to "支付宝",
+                "merchant" to "全家便利店",
+                "account" to "支付宝",
                 "category" to "超市",
-                "remark" to "扫码早餐",
+                "note" to "扫码早餐",
                 "source" to "alipay",
             ),
         )!!
@@ -43,17 +43,17 @@ class SchemeRouterTest {
         assertEquals("alipay", req.sourceId)
     }
 
-    @Test fun compatibleWithXxjzCreateAndTransfer() {
+    @Test fun createTransfer() {
         val req = SchemeRouter.parse(
-            scheme = "xxjz",
-            host = "api",
-            path = "/create",
+            scheme = "veksel",
+            host = "create",
+            path = null,
             params = mapOf(
-                "type" to "2",
-                "money" to "1000",
-                "currencyCode" to "DKK",
-                "accountName" to "Revolut",
-                "account2Name" to "支付宝",
+                "kind" to "transfer",
+                "amount" to "1000",
+                "currency" to "DKK",
+                "account" to "Revolut",
+                "toAccount" to "支付宝",
                 "toAmount" to "1050",
             ),
         )!!
@@ -70,9 +70,12 @@ class SchemeRouterTest {
         assertNull(SchemeRouter.parse("veksel", "create", null, emptyMap()))
         assertNull(SchemeRouter.parse("veksel", "create", null, mapOf("amount" to "0")))
         assertNull(SchemeRouter.parse("veksel", "dialog", null, mapOf("amount" to "10-20")))
-        // 未知币种或未知 scheme
+        // 未知币种、未知类型、未知动作
         assertNull(SchemeRouter.parse("veksel", "dialog", null, mapOf("currency" to "ZZZ")))
-        assertNull(SchemeRouter.parse("http", "dialog", null, emptyMap()))
+        assertNull(SchemeRouter.parse("veksel", "dialog", null, mapOf("kind" to "2")))
         assertNull(SchemeRouter.parse("veksel", "unknown", null, emptyMap()))
+        // 只认 veksel://，不再兼容 xxjz://
+        assertNull(SchemeRouter.parse("http", "dialog", null, emptyMap()))
+        assertNull(SchemeRouter.parse("xxjz", "api", "/dialog", emptyMap()))
     }
 }

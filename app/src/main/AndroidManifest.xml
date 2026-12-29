@@ -48,7 +48,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="veksel" />
-                <data android:scheme="xxjz" />
             </intent-filter>
         </activity>
 
