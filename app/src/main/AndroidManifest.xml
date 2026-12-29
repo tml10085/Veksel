@@ -6,7 +6,7 @@
       权限只有这两项（见 README「权限」）：
       - 发通知：识别到交易后弹「记一笔 / 修改 / 忽略」确认通知
       - 开机自启：开机后请系统重新连接通知监听
-      读取通知不是普通权限，由用户在系统设置里给（BIND_NOTIFICATION_LISTENER_SERVICE 只是保护服务用的）。
+      读取通知和快捷磁贴都不是应用申请的权限，由系统绑定时保护服务用。
       不申请无障碍、悬浮窗、短信、安装应用、联网。
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -34,6 +34,24 @@
             </intent-filter>
         </activity>
 
+        <!-- 半透明速记面板 & URL Scheme 入口（独立空 taskAffinity，记完直接退回支付宝/微信等原界面） -->
+        <activity
+            android:name=".ui.QuickRecordActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Veksel.QuickSheet"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="veksel" />
+                <data android:scheme="xxjz" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".capture.PaymentListenerService"
             android:exported="true"
@@ -41,6 +59,17 @@
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".capture.QuickRecordTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_veksel"
+            android:label="@string/quick_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
 

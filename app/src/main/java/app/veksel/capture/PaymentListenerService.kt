@@ -33,6 +33,12 @@ class PaymentListenerService : NotificationListenerService() {
         handle(sbn)
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        // 兜底：部分国产系统偶发漏投递 onNotificationPosted，且支付通知几十秒后会被原 app 自动撤回；
+        // 撤回瞬间 extras 仍完整，已处理过的通知会被 repo.capture 的同 key 防重自动跳过。
+        handle(sbn)
+    }
+
     private fun handle(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName) return
         val n = sbn.notification ?: return

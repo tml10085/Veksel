@@ -3,6 +3,6 @@
   "name": "MobilePay",
   "packages": ["dk.danskebank.mobilepay"],
   "version": 1,
-  "notes": "还没有规则：等样本。包名未在真机确认，以调试页里看到的为准。",
+  "notes": "还没有规则：等样本。包名 dk.danskebank.mobilepay 已在真机确认。",
   "patterns": []
 }

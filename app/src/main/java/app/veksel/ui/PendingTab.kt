@@ -60,7 +60,11 @@ fun PendingTab(modifier: Modifier, onEdit: (Long) -> Unit) {
 private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: () -> Unit, onDismiss: () -> Unit) {
     val repo = LocalContext.current.vekselApp.repo
     var account by remember { mutableStateOf<Account?>(null) }
-    LaunchedEffect(p.id) { account = repo.defaultAccountFor(p) }
+    var categoryName by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(p.id) {
+        account = repo.defaultAccountFor(p)
+        categoryName = repo.defaultCategoryFor(p)?.name
+    }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -71,7 +75,10 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
             Text(Fmt.signed(p.kind, p.amountMinor, p.currency), style = MaterialTheme.typography.titleLarge,
                 color = if (p.kind == TxKind.EXPENSE) AmountColors.expense else AmountColors.income)
             p.merchant?.let { Text(it) }
-            Text(account?.let { "记到：${it.name}" } ?: "没有绑定这个来源的账户，请点「修改」",
+            val targetText = account?.let { acc ->
+                "记到：${acc.name}" + (categoryName?.let { " · $it" } ?: "")
+            } ?: "没有绑定这个来源的账户，请点「修改」"
+            Text(targetText,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null) {
                 Text("⚠ 可能和另一笔重复（同金额同币种，时间接近）", color = MaterialTheme.colorScheme.error,

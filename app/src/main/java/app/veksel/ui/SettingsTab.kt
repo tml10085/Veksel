@@ -2,6 +2,7 @@ package app.veksel.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.veksel.BuildConfig
 import app.veksel.capture.PaymentListenerService
+import app.veksel.capture.QuickRecordTileService
 import app.veksel.system.DeviceStatus
 import app.veksel.vekselApp
 
@@ -116,6 +118,34 @@ fun SettingsTab(modifier: Modifier, onDebug: () -> Unit) {
                     "监听最后一次连上：" + (if (connectedAt > 0) Fmt.full(connectedAt) else "从未") +
                         "\n最后收到付款类通知：" + (if (lastCapture > 0) Fmt.full(lastCapture) else "从未"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("快捷速记（扫码不弹通知时用）", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "把「记一笔」磁贴加到下拉控制中心：支付宝/微信前台扫码没弹通知时，下拉点一下即可在当前页面上方弹出半屏运算键盘，记完直接回到原应用。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        OutlinedButton(onClick = { QuickRecordTileService.requestAddTile(context) }) {
+                            Text("添加到控制中心")
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(context, QuickRecordActivity::class.java))
+                    }) {
+                        Text("打开半屏速记")
+                    }
+                }
+                Text(
+                    "外部 URL 调用：veksel://dialog?amount=25.5&currency=CNY&merchant=店名（兼容 xxjz://api/dialog）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

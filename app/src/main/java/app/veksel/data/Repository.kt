@@ -3,9 +3,16 @@ package app.veksel.data
 import androidx.room.withTransaction
 import app.veksel.core.Direction
 import app.veksel.core.Duplicates
+import app.veksel.core.MerchantMemoryKey
 import app.veksel.core.NotificationText
 import app.veksel.core.ParseResult
 import kotlinx.coroutines.flow.Flow
+
+/** 根据历史记忆给出的默认账户与分类建议 */
+data class MerchantSuggestion(
+    val account: Account?,
+    val category: Category?,
+)
 
 class Repository(
     private val db: AppDatabase,
@@ -15,6 +22,7 @@ class Repository(
     val accounts get() = db.accounts()
     val categories get() = db.categories()
     val transactions get() = db.transactions()
+    val merchantMemories get() = db.merchantMemories()
     val rawCaptures get() = db.rawCaptures()
     val pending get() = db.pending()
 
@@ -31,6 +39,67 @@ class Repository(
             }
         }
         if (db.accounts().count() == 0) DefaultData.accounts.forEach { db.accounts().insert(it) }
+    }
+
+    // ---------- 商户历史记忆 ----------
+
+    /**
+     * 按商户名（和可选来源、币种、收支方向）查找之前记住的分类与账户。
+     * 同来源精确匹配优先，其次取该商户最近一次用过的有效分类/账户。
+     */
+    suspend fun suggestForMerchant(
+        merchant: String?,
+        kind: TxKind,
+        sourceId: String? = null,
+        currency: String? = null,
+    ): MerchantSuggestion {
+        if (kind == TxKind.TRANSFER) return MerchantSuggestion(null, null)
+        val key = MerchantMemoryKey.normalize(merchant) ?: return MerchantSuggestion(null, null)
+        val src = sourceId?.trim().orEmpty()
+        val exact = db.merchantMemories().findExact(key, src)
+        val all = db.merchantMemories().findAllForMerchant(key)
+        val candidates = listOfNotNull(exact) + all.filterNot { it.id == exact?.id }
+        if (candidates.isEmpty()) return MerchantSuggestion(null, null)
+
+        val activeCategories = db.categories().active().filter { it.kind == kind }.associateBy { it.id }
+        val activeAccounts = db.accounts().active().associateBy { it.id }
+
+        val category = candidates.firstNotNullOfOrNull { m -> m.categoryId?.let { activeCategories[it] } }
+        val account = candidates.firstNotNullOfOrNull { m ->
+            val a = m.accountId?.let { activeAccounts[it] } ?: return@firstNotNullOfOrNull null
+            if (currency == null || a.currency.equals(currency, ignoreCase = true)) a else null
+        }
+        return MerchantSuggestion(account = account, category = category)
+    }
+
+    private suspend fun recordMerchantMemory(t: TransactionEntity) {
+        if (t.kind == TxKind.TRANSFER) return
+        val key = MerchantMemoryKey.normalize(t.merchant) ?: return
+        if (t.categoryId == null && t.accountId <= 0L) return
+        val src = t.sourceId?.trim().orEmpty()
+        val now = System.currentTimeMillis()
+        val existing = db.merchantMemories().findExact(key, src)
+        if (existing == null) {
+            db.merchantMemories().upsert(
+                MerchantMemory(
+                    merchantKey = key,
+                    sourceId = src,
+                    categoryId = t.categoryId,
+                    accountId = t.accountId.takeIf { it > 0L },
+                    hitCount = 1,
+                    updatedAt = now,
+                )
+            )
+        } else {
+            db.merchantMemories().update(
+                existing.copy(
+                    categoryId = t.categoryId ?: existing.categoryId,
+                    accountId = t.accountId.takeIf { it > 0L } ?: existing.accountId,
+                    hitCount = existing.hitCount + 1,
+                    updatedAt = now,
+                )
+            )
+        }
     }
 
     // ---------- 通知 → 待确认 ----------
@@ -125,22 +194,37 @@ class Repository(
     }
 
     /**
-     * 待确认交易默认记到哪个账户：绑定了这个来源、币种相同的优先，其次绑定了这个来源的。
+     * 待确认交易默认记到哪个账户：
+     * 1. 绑定了这个来源、币种相同的优先；
+     * 2. 该商户同来源同币种的历史记忆账户；
+     * 3. 绑定了这个来源的其他币种账户。
      * 都没有就返回 null（这时只能打开 app 手动选）。
      */
     suspend fun defaultAccountFor(p: PendingTransaction): Account? {
         val bound = db.accounts().active().filter { p.sourceId in it.sources() }
-        return bound.firstOrNull { it.currency == p.currency } ?: bound.firstOrNull()
+        bound.firstOrNull { it.currency == p.currency }?.let { return it }
+        suggestForMerchant(p.merchant, p.kind, p.sourceId, p.currency).account?.let { return it }
+        return bound.firstOrNull()
     }
+
+    /** 待确认交易根据历史记忆推荐的默认分类 */
+    suspend fun defaultCategoryFor(p: PendingTransaction): Category? =
+        suggestForMerchant(p.merchant, p.kind, p.sourceId, p.currency).category
 
     /** 直接按识别结果入账（通知上的「记一笔」）。没有默认账户时返回 null。 */
     suspend fun quickConfirm(pendingId: Long): Long? {
         val p = db.pending().get(pendingId) ?: return null
         if (p.status != PendingStatus.PENDING) return p.transactionId
         val account = defaultAccountFor(p) ?: return null
+        val category = defaultCategoryFor(p)
         return confirm(p, TransactionEntity(
-            kind = p.kind, amountMinor = p.amountMinor, currency = p.currency,
-            accountId = account.id, merchant = p.merchant, occurredAt = p.occurredAt,
+            kind = p.kind,
+            amountMinor = p.amountMinor,
+            currency = p.currency,
+            accountId = account.id,
+            categoryId = category?.id,
+            merchant = p.merchant,
+            occurredAt = p.occurredAt,
         ))
     }
 
@@ -150,14 +234,16 @@ class Repository(
         if (current != null && current.status != PendingStatus.PENDING) {
             current.transactionId?.let { return@withTransaction it }
         }
-        val id = db.transactions().insert(draft.copy(
+        val normalized = normalizeTransferFields(draft).copy(
             id = 0,
             origin = TxOrigin.NOTIFICATION,
             rawCaptureId = p.rawCaptureId,
             sourceId = p.sourceId,
             ruleVersion = p.ruleVersion,
-        ))
+        )
+        val id = db.transactions().insert(normalized)
         db.pending().update(p.copy(status = PendingStatus.CONFIRMED, transactionId = id))
+        recordMerchantMemory(normalized)
         id
     }
 
@@ -168,8 +254,26 @@ class Repository(
 
     // ---------- 手动记账和账户 ----------
 
-    suspend fun saveTransaction(t: TransactionEntity): Long =
-        if (t.id == 0L) db.transactions().insert(t) else { db.transactions().update(t); t.id }
+    suspend fun saveTransaction(t: TransactionEntity): Long = db.withTransaction {
+        val normalized = normalizeTransferFields(t)
+        val id = if (normalized.id == 0L) {
+            db.transactions().insert(normalized)
+        } else {
+            db.transactions().update(normalized)
+            normalized.id
+        }
+        recordMerchantMemory(normalized)
+        id
+    }
+
+    private fun normalizeTransferFields(t: TransactionEntity): TransactionEntity {
+        return if (t.kind == TxKind.TRANSFER) {
+            require(t.toAccountId != null && t.toAccountId != t.accountId) { "转账必须选择不同的转入账户" }
+            t.copy(categoryId = null, toAmountMinor = t.toAmountMinor ?: t.amountMinor)
+        } else {
+            t.copy(toAccountId = null, toAmountMinor = null)
+        }
+    }
 
     suspend fun deleteTransaction(id: Long) = db.transactions().delete(id)
 

@@ -1,6 +1,7 @@
 package app.veksel.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.veksel.core.NotificationText
@@ -17,14 +18,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
- * 通知 → 原文入库 → 解析 → 查重 → 待确认 → 入账 的整条流程。
+ * 通知 → 原文入库 → 解析 → 查重 → 待确认 → 入账 的整条流程，以及转账、商户历史记忆和数据库升级迁移测试。
  * 规则和通知文字是**人为构造的**，只测流程，不代表任何 app 的真实通知格式。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class RepositoryTest {
+    private lateinit var ctx: Context
     private lateinit var db: AppDatabase
     private lateinit var repo: Repository
 
@@ -41,7 +44,8 @@ class RepositoryTest {
     private val t0 = 1_700_000_000_000L
 
     @Before fun setUp() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx = ApplicationProvider.getApplicationContext()
+        ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
         db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
         repo = Repository(db, Settings(ctx), RuleStore(listOf(bank, wallet, chat)))
     }
@@ -70,11 +74,146 @@ class RepositoryTest {
         assertEquals(1, db.transactions().findSimilar(12550, "DKK", 0, Long.MAX_VALUE).size)
     }
 
-    @Test fun sameNotificationRepostedIsSkipped() = runTest {
+    @Test fun sameNotificationRepostedOrRemovedIsSkipped() = runTest {
         assertNotNull(post("com.example.bank", "Bank", "Paid 10,00 DKK at A", t0, key = "x"))
-        assertNull(post("com.example.bank", "Bank", "Paid 10,00 DKK at A", t0 + 60_000, key = "x"))
+        assertNull(post("com.example.bank", "Bank", "Paid 10,00 DKK at A", t0 + 25_000, key = "x"))
         // 同 key 但内容变了：是新的一条
         assertNotNull(post("com.example.bank", "Bank", "Paid 11,00 DKK at A", t0 + 120_000, key = "x"))
+    }
+
+    @Test fun merchantMemoryAutoSuggestsCategoryOnSubsequentConfirmation() = runTest {
+        val acc = db.accounts().insert(Account(name = "Revolut", currency = "DKK", sourceIds = "bank"))
+        val food = db.categories().insert(Category(name = "餐饮", kind = TxKind.EXPENSE))
+        val supermarket = db.categories().insert(Category(name = "超市", kind = TxKind.EXPENSE, parentId = food))
+
+        // 第一次在 Netto 消费：用户手动选了「超市」分类入账
+        val firstPending = post("com.example.bank", "Bank", "Paid 80,00 DKK at Netto", t0)!!.created!!
+        repo.confirm(
+            firstPending,
+            TransactionEntity(
+                kind = TxKind.EXPENSE,
+                amountMinor = 8_000,
+                currency = "DKK",
+                accountId = acc,
+                categoryId = supermarket,
+                merchant = "Netto",
+                occurredAt = t0,
+            ),
+        )
+
+        // 第二次收到 Netto（大小写/空格略有变化）的通知：点通知「记一笔」直接带上「超市」分类
+        val secondPending = post("com.example.bank", "Bank", "Paid 45,00 DKK at  NETTO ", t0 + 3_600_000)!!.created!!
+        assertEquals(supermarket, repo.defaultCategoryFor(secondPending)?.id)
+        val secondTxId = repo.quickConfirm(secondPending.id)!!
+        assertEquals(supermarket, db.transactions().get(secondTxId)!!.categoryId)
+    }
+
+    @Test fun sameAndCrossCurrencyTransfersUpdateBothBalancesAndLockCurrency() = runTest {
+        val bankCny = db.accounts().insert(Account(name = "工商银行", currency = "CNY", initialBalanceMinor = 100_000))
+        val alipayCny = db.accounts().insert(Account(name = "支付宝/花呗", currency = "CNY", initialBalanceMinor = -30_000))
+        val revolutDkk = db.accounts().insert(Account(name = "Revolut DKK", currency = "DKK", initialBalanceMinor = 50_000))
+
+        // 1. 同币种还花呗 300.00 CNY
+        repo.saveTransaction(
+            TransactionEntity(
+                kind = TxKind.TRANSFER,
+                amountMinor = 30_000,
+                currency = "CNY",
+                accountId = bankCny,
+                toAccountId = alipayCny,
+                merchant = "还花呗",
+                occurredAt = t0,
+            )
+        )
+        // 2. 跨币种换汇：700.00 CNY -> 670.00 DKK
+        repo.saveTransaction(
+            TransactionEntity(
+                kind = TxKind.TRANSFER,
+                amountMinor = 70_000,
+                currency = "CNY",
+                accountId = bankCny,
+                toAccountId = revolutDkk,
+                toAmountMinor = 67_000,
+                occurredAt = t0 + 1_000,
+            )
+        )
+
+        val balances = db.accounts().observeBalances().first().associateBy { it.accountId }
+        assertEquals(0L, balances[bankCny]!!.balanceMinor)
+        assertEquals(0L, balances[alipayCny]!!.balanceMinor)
+        assertEquals(117_000L, balances[revolutDkk]!!.balanceMinor)
+
+        // 只作为转入目标账户的账户也锁定币种、删除时归档
+        assertEquals(
+            Repository.AccountSaveResult.CurrencyLocked,
+            repo.saveAccount(db.accounts().get(revolutDkk)!!.copy(currency = "EUR")),
+        )
+        val rows = db.transactions().observeRows(10).first()
+        assertEquals("Revolut DKK", rows.first().toAccountName)
+        assertEquals(67_000L, rows.first().toAmountMinor)
+    }
+
+    @Test fun quickDraftPersistsWithinTtlAndExpiresAfterward() {
+        val settings = Settings(ctx)
+        settings.saveQuickDraft(
+            QuickDraft(
+                kind = TxKind.EXPENSE,
+                amountExpr = "50-5",
+                currency = "CNY",
+                accountId = 2L,
+                merchant = "便利店",
+                savedAt = t0,
+            )
+        )
+        val loaded = settings.loadQuickDraft(nowMillis = t0 + 5 * 60_000L)
+        assertNotNull(loaded)
+        assertEquals("50-5", loaded!!.amountExpr)
+        assertEquals("便利店", loaded.merchant)
+
+        // 超过 30 分钟自动过期清空
+        assertNull(settings.loadQuickDraft(nowMillis = t0 + 31 * 60_000L))
+    }
+
+    @Test fun migration1To2PreservesDataAndValidatesRoomSchema() = runTest {
+        val dbFile = File(ctx.cacheDir, "mig_test_${System.nanoTime()}.db")
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { raw ->
+            raw.execSQL("CREATE TABLE IF NOT EXISTS `accounts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `currency` TEXT NOT NULL, `initialBalanceMinor` INTEGER NOT NULL, `sourceIds` TEXT NOT NULL, `archived` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL)")
+            raw.execSQL("CREATE TABLE IF NOT EXISTS `categories` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, `parentId` INTEGER, `sortOrder` INTEGER NOT NULL, `archived` INTEGER NOT NULL)")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_categories_parentId` ON `categories` (`parentId`)")
+            raw.execSQL("CREATE TABLE IF NOT EXISTS `transactions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, `currency` TEXT NOT NULL, `rateToBase` TEXT, `baseCurrency` TEXT, `accountId` INTEGER NOT NULL, `categoryId` INTEGER, `merchant` TEXT, `note` TEXT, `occurredAt` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `origin` TEXT NOT NULL, `rawCaptureId` INTEGER, `sourceId` TEXT, `ruleVersion` INTEGER, FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_accountId` ON `transactions` (`accountId`)")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_categoryId` ON `transactions` (`categoryId`)")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_occurredAt` ON `transactions` (`occurredAt`)")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_rawCaptureId` ON `transactions` (`rawCaptureId`)")
+            raw.execSQL("CREATE TABLE IF NOT EXISTS `raw_captures` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `packageName` TEXT NOT NULL, `notificationKey` TEXT NOT NULL, `title` TEXT, `text` TEXT, `bigText` TEXT, `subText` TEXT, `postedAt` INTEGER NOT NULL, `receivedAt` INTEGER NOT NULL, `status` TEXT NOT NULL, `sourceId` TEXT, `detail` TEXT)")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_raw_captures_receivedAt` ON `raw_captures` (`receivedAt`)")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_raw_captures_packageName` ON `raw_captures` (`packageName`)")
+            raw.execSQL("CREATE TABLE IF NOT EXISTS `pending` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `rawCaptureId` INTEGER NOT NULL, `sourceId` TEXT NOT NULL, `patternId` TEXT NOT NULL, `ruleVersion` INTEGER NOT NULL, `kind` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, `currency` TEXT NOT NULL, `merchant` TEXT, `occurredAt` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `status` TEXT NOT NULL, `possibleDuplicateTxId` INTEGER, `possibleDuplicatePendingId` INTEGER, `transactionId` INTEGER, FOREIGN KEY(`rawCaptureId`) REFERENCES `raw_captures`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_rawCaptureId` ON `pending` (`rawCaptureId`)")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_status` ON `pending` (`status`)")
+            raw.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_occurredAt` ON `pending` (`occurredAt`)")
+            raw.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            raw.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '96582b2c9c380cae1fa60398af0abc8a')")
+
+            raw.execSQL("INSERT INTO `accounts` VALUES(1, 'Revolut', 'DKK', 0, 'revolut', 0, 0)")
+            raw.execSQL("INSERT INTO `transactions` VALUES(1, 'EXPENSE', 2900, 'DKK', NULL, NULL, 1, NULL, 'Netto', NULL, $t0, $t0, 'NOTIFICATION', NULL, 'revolut', 2)")
+            raw.version = 1
+        }
+
+        val migrated = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
+            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val tx = migrated.transactions().get(1)
+            assertNotNull(tx)
+            assertEquals(2900L, tx!!.amountMinor)
+            assertNull(tx.toAccountId)
+            assertNull(migrated.merchantMemories().findExact("netto", "revolut"))
+        } finally {
+            migrated.close()
+            dbFile.delete()
+        }
     }
 
     @Test fun twoSourcesForSamePaymentAreFlaggedNotDropped() = runTest {

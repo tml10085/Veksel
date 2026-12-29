@@ -49,7 +49,7 @@ fun TransactionsTab(modifier: Modifier, onOpen: (Long) -> Unit, onSetup: () -> U
         }
         val list = rows ?: return@LazyColumn
         if (list.isEmpty()) item {
-            Text("还没有记录。点右下角 + 手动记一笔，或者等付款通知。",
+            Text("还没有记录。点右下角 + 手动记一笔，或者用控制中心「记一笔」磁贴。",
                 Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         var lastDay = -1
@@ -69,26 +69,49 @@ fun TransactionsTab(modifier: Modifier, onOpen: (Long) -> Unit, onSetup: () -> U
 
 @Composable
 private fun TransactionItem(r: TransactionRow, onClick: () -> Unit) {
+    val transferRoute = if (r.kind == TxKind.TRANSFER) "${r.accountName} → ${r.toAccountName ?: "?"}" else null
+    val title = when (r.kind) {
+        TxKind.TRANSFER -> r.merchant ?: transferRoute!!
+        TxKind.EXPENSE -> r.merchant ?: r.categoryName ?: "支出"
+        TxKind.INCOME -> r.merchant ?: r.categoryName ?: "收入"
+    }
+    val originTag = when (r.origin) {
+        TxOrigin.NOTIFICATION -> "通知"
+        TxOrigin.QUICK_PANEL -> "速记"
+        TxOrigin.SCREENSHOT_OCR -> "截图"
+        TxOrigin.IMPORT -> "导入"
+        TxOrigin.RECURRING -> "周期"
+        TxOrigin.MANUAL -> null
+    }
+    val sub = listOfNotNull(
+        Fmt.time(r.occurredAt),
+        if (r.kind == TxKind.TRANSFER) transferRoute.takeIf { r.merchant != null } else r.accountName,
+        r.categoryName.takeIf { r.kind != TxKind.TRANSFER && r.merchant != null },
+        r.note,
+        originTag,
+    ).joinToString(" · ")
+
+    val amountDisplay = if (r.kind == TxKind.TRANSFER) {
+        Fmt.transferAmount(r.amountMinor, r.currency, r.toAmountMinor, r.toAccountCurrency)
+    } else {
+        Fmt.signed(r.kind, r.amountMinor, r.currency)
+    }
+    val amountColor = when (r.kind) {
+        TxKind.EXPENSE -> AmountColors.expense
+        TxKind.INCOME -> AmountColors.income
+        TxKind.TRANSFER -> AmountColors.transfer
+    }
+
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(r.merchant ?: r.categoryName ?: (if (r.kind == TxKind.EXPENSE) "支出" else "收入"),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(
-                Fmt.time(r.occurredAt),
-                r.accountName,
-                r.categoryName.takeIf { r.merchant != null },
-                r.note,
-                "通知".takeIf { r.origin == TxOrigin.NOTIFICATION },
-            ).joinToString(" · ")
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(Fmt.signed(r.kind, r.amountMinor, r.currency),
-            color = if (r.kind == TxKind.EXPENSE) AmountColors.expense else AmountColors.income,
-            style = MaterialTheme.typography.titleSmall)
+        Text(amountDisplay, color = amountColor, style = MaterialTheme.typography.titleSmall)
     }
 }

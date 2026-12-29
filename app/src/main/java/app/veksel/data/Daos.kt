@@ -2,6 +2,7 @@ package app.veksel.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +24,7 @@ interface AccountDao {
     @Insert suspend fun insert(a: Account): Long
     @Update suspend fun update(a: Account)
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :id")
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :id OR toAccountId = :id")
     suspend fun transactionCount(id: Long): Int
 
     @Query("SELECT COUNT(*) FROM accounts")
@@ -32,16 +33,28 @@ interface AccountDao {
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun delete(id: Long)
 
-    /** 各账户余额（只算同币种的交易；不同币种的交易要等阶段 2 的汇率折算） */
+    /**
+     * 各账户余额：
+     * - 支出 / 转出扣减 [TransactionEntity.amountMinor]；收入增加 [TransactionEntity.amountMinor]（仅计同币种，跨币种消费等汇率模块折算）；
+     * - 作为转账目标账户（[TransactionEntity.toAccountId]）时，增加 [TransactionEntity.toAmountMinor]（同币种未填时取 amountMinor）。
+     */
     @Query(
         """
         SELECT a.id AS accountId,
                a.initialBalanceMinor
-                 + COALESCE(SUM(CASE WHEN t.kind = 'INCOME' THEN t.amountMinor ELSE -t.amountMinor END), 0) AS balanceMinor,
+                 + COALESCE((
+                     SELECT SUM(CASE WHEN t.kind = 'INCOME' THEN t.amountMinor ELSE -t.amountMinor END)
+                     FROM transactions t
+                     WHERE t.accountId = a.id AND t.currency = a.currency
+                   ), 0)
+                 + COALESCE((
+                     SELECT SUM(COALESCE(t.toAmountMinor, t.amountMinor))
+                     FROM transactions t
+                     WHERE t.kind = 'TRANSFER' AND t.toAccountId = a.id
+                       AND (t.toAmountMinor IS NOT NULL OR t.currency = a.currency)
+                   ), 0) AS balanceMinor,
                (SELECT COUNT(*) FROM transactions t2 WHERE t2.accountId = a.id AND t2.currency != a.currency) AS otherCurrencyCount
         FROM accounts a
-        LEFT JOIN transactions t ON t.accountId = a.id AND t.currency = a.currency
-        GROUP BY a.id
         """
     )
     fun observeBalances(): Flow<List<AccountBalance>>
@@ -54,6 +67,12 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE archived = 0 ORDER BY kind, parentId IS NOT NULL, sortOrder, id")
     fun observeActive(): Flow<List<Category>>
 
+    @Query("SELECT * FROM categories WHERE archived = 0 ORDER BY kind, parentId IS NOT NULL, sortOrder, id")
+    suspend fun active(): List<Category>
+
+    @Query("SELECT * FROM categories WHERE id = :id")
+    suspend fun get(id: Long): Category?
+
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun count(): Int
 
@@ -64,10 +83,13 @@ interface CategoryDao {
 interface TransactionDao {
     @Query(
         """
-        SELECT t.id, t.kind, t.amountMinor, t.currency, t.merchant, t.note, t.occurredAt, t.origin,
+        SELECT t.id, t.kind, t.amountMinor, t.currency,
+               t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.merchant, t.note, t.occurredAt, t.origin,
                a.name AS accountName, c.name AS categoryName
         FROM transactions t
         JOIN accounts a ON a.id = t.accountId
+        LEFT JOIN accounts a2 ON a2.id = t.toAccountId
         LEFT JOIN categories c ON c.id = t.categoryId
         ORDER BY t.occurredAt DESC, t.id DESC
         LIMIT :limit
@@ -86,6 +108,21 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface MerchantMemoryDao {
+    @Query("SELECT * FROM merchant_memories WHERE merchantKey = :key AND sourceId = :sourceId LIMIT 1")
+    suspend fun findExact(key: String, sourceId: String): MerchantMemory?
+
+    @Query("SELECT * FROM merchant_memories WHERE merchantKey = :key ORDER BY updatedAt DESC, id DESC")
+    suspend fun findAllForMerchant(key: String): List<MerchantMemory>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(m: MerchantMemory): Long
+
+    @Update
+    suspend fun update(m: MerchantMemory)
 }
 
 @Dao

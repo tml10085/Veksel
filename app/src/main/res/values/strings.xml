@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Veksel</string>
+    <string name="quick_tile_label">记一笔</string>
 </resources>

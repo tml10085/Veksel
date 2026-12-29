@@ -27,9 +27,28 @@ object Fmt {
         return c.get(Calendar.YEAR) * 1000 + c.get(Calendar.DAY_OF_YEAR)
     }
 
-    /** "-125.00 DKK" / "+3,000.00 CNY" */
-    fun signed(kind: TxKind, minor: Long, currency: String): String =
-        (if (kind == TxKind.EXPENSE) "-" else "+") + Money.format(minor, currency) + " " + currency
+    /** "-125.00 DKK" / "+3,000.00 CNY" / "500.00 CNY"（转账不带正负号） */
+    fun signed(kind: TxKind, minor: Long, currency: String): String {
+        val prefix = when (kind) {
+            TxKind.EXPENSE -> "-"
+            TxKind.INCOME -> "+"
+            TxKind.TRANSFER -> ""
+        }
+        return prefix + Money.format(minor, currency) + " " + currency
+    }
+
+    fun transferAmount(
+        fromMinor: Long,
+        fromCurrency: String,
+        toMinor: Long?,
+        toCurrency: String?,
+    ): String {
+        val left = amount(fromMinor, fromCurrency)
+        if (toCurrency == null || toCurrency.equals(fromCurrency, ignoreCase = true) || toMinor == null) {
+            return left
+        }
+        return "$left → ${amount(toMinor, toCurrency)}"
+    }
 
     fun amount(minor: Long, currency: String): String = Money.format(minor, currency) + " " + currency
 

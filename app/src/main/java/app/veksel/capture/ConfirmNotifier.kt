@@ -40,11 +40,17 @@ class ConfirmNotifier(private val context: Context) {
         if (!canPost()) return // 没有通知权限时只进 app 里的待确认列表
         val repo = context.vekselApp.repo
         val account = repo.defaultAccountFor(p)
+        val category = repo.defaultCategoryFor(p)
         val sign = if (p.kind == TxKind.EXPENSE) "支出" else "收入"
         val title = "${repo.rules.sourceName(p.sourceId)} $sign ${Money.format(p.amountMinor, p.currency)} ${p.currency}"
         val lines = buildList {
             p.merchant?.let { add(it) }
-            add(if (account != null) "记到：${account.name}" else "没有绑定这个来源的账户，请点「修改」选择")
+            val target = if (account != null) {
+                "记到：${account.name}" + (category?.let { " · ${it.name}" } ?: "")
+            } else {
+                "没有绑定这个来源的账户，请点「修改」选择"
+            }
+            add(target)
             if (p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null) add("⚠ 可能和另一笔重复")
         }
 

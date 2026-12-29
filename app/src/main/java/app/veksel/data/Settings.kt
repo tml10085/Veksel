@@ -3,6 +3,24 @@ package app.veksel.data
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONObject
+
+/** 速记半屏弹窗未提交时的临时草稿 */
+data class QuickDraft(
+    val kind: TxKind = TxKind.EXPENSE,
+    val amountExpr: String = "",
+    val currency: String = "",
+    val accountId: Long = 0L,
+    val toAccountId: Long = 0L,
+    val toAmountExpr: String = "",
+    val categoryId: Long = 0L,
+    val merchant: String = "",
+    val note: String = "",
+    val savedAt: Long = 0L,
+) {
+    val hasContent: Boolean
+        get() = amountExpr.isNotBlank() || toAmountExpr.isNotBlank() || merchant.isNotBlank() || note.isNotBlank()
+}
 
 /** 少量设置，存在 SharedPreferences 里 */
 class Settings(context: Context) {
@@ -41,11 +59,70 @@ class Settings(context: Context) {
         get() = prefs.getLong(KEY_LAST_CAPTURE, 0)
         set(v) = prefs.edit().putLong(KEY_LAST_CAPTURE, v).apply()
 
+    /** 快捷磁贴半屏速记上次选用的账户 id */
+    var lastQuickAccountId: Long
+        get() = prefs.getLong(KEY_LAST_QUICK_ACCOUNT, 0L)
+        set(v) = prefs.edit().putLong(KEY_LAST_QUICK_ACCOUNT, v).apply()
+
+    /** 保存半屏速记草稿（输入为空时自动清空） */
+    fun saveQuickDraft(draft: QuickDraft) {
+        if (!draft.hasContent) {
+            clearQuickDraft()
+            return
+        }
+        val json = JSONObject()
+            .put("kind", draft.kind.name)
+            .put("amountExpr", draft.amountExpr)
+            .put("currency", draft.currency)
+            .put("accountId", draft.accountId)
+            .put("toAccountId", draft.toAccountId)
+            .put("toAmountExpr", draft.toAmountExpr)
+            .put("categoryId", draft.categoryId)
+            .put("merchant", draft.merchant)
+            .put("note", draft.note)
+            .put("savedAt", draft.savedAt)
+            .toString()
+        prefs.edit().putString(KEY_QUICK_DRAFT, json).apply()
+    }
+
+    /** 读取有效期内（默认 30 分钟内）的半屏速记草稿 */
+    fun loadQuickDraft(nowMillis: Long = System.currentTimeMillis(), maxAgeMillis: Long = QUICK_DRAFT_TTL_MILLIS): QuickDraft? {
+        val raw = prefs.getString(KEY_QUICK_DRAFT, null) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val savedAt = obj.optLong("savedAt", 0L)
+            if (savedAt <= 0L || nowMillis - savedAt > maxAgeMillis) {
+                clearQuickDraft()
+                return null
+            }
+            val kind = runCatching { TxKind.valueOf(obj.optString("kind", TxKind.EXPENSE.name)) }.getOrDefault(TxKind.EXPENSE)
+            QuickDraft(
+                kind = kind,
+                amountExpr = obj.optString("amountExpr", ""),
+                currency = obj.optString("currency", ""),
+                accountId = obj.optLong("accountId", 0L),
+                toAccountId = obj.optLong("toAccountId", 0L),
+                toAmountExpr = obj.optString("toAmountExpr", ""),
+                categoryId = obj.optLong("categoryId", 0L),
+                merchant = obj.optString("merchant", ""),
+                note = obj.optString("note", ""),
+                savedAt = savedAt,
+            ).takeIf { it.hasContent }
+        }.getOrNull()
+    }
+
+    fun clearQuickDraft() {
+        prefs.edit().remove(KEY_QUICK_DRAFT).apply()
+    }
+
     private companion object {
         const val KEY_BASE = "base_currency"
         const val KEY_CAPTURE_ALL = "capture_all"
         const val KEY_DUP_WINDOW = "duplicate_window_min"
         const val KEY_CONNECTED_AT = "listener_connected_at"
         const val KEY_LAST_CAPTURE = "last_capture_at"
+        const val KEY_LAST_QUICK_ACCOUNT = "last_quick_account_id"
+        const val KEY_QUICK_DRAFT = "quick_record_draft"
+        const val QUICK_DRAFT_TTL_MILLIS = 30 * 60_000L
     }
 }

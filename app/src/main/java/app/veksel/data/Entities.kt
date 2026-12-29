@@ -5,11 +5,11 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** 支出 / 收入。金额字段一律是正数，方向看这个。 */
-enum class TxKind { EXPENSE, INCOME }
+/** 支出 / 收入 / 转账（含还花呗、还信用卡、跨币种换汇）。金额字段一律是正数，方向看这个。 */
+enum class TxKind { EXPENSE, INCOME, TRANSFER }
 
 /** 交易从哪来 */
-enum class TxOrigin { MANUAL, NOTIFICATION, IMPORT }
+enum class TxOrigin { MANUAL, NOTIFICATION, QUICK_PANEL, SCREENSHOT_OCR, IMPORT, RECURRING }
 
 @Entity(tableName = "accounts")
 data class Account(
@@ -44,14 +44,21 @@ data class Category(
     tableName = "transactions",
     foreignKeys = [
         ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["toAccountId"], onDelete = ForeignKey.RESTRICT),
         ForeignKey(entity = Category::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL),
     ],
-    indices = [Index("accountId"), Index("categoryId"), Index("occurredAt"), Index("rawCaptureId")],
+    indices = [
+        Index("accountId"),
+        Index("toAccountId"),
+        Index("categoryId"),
+        Index("occurredAt"),
+        Index("rawCaptureId"),
+    ],
 )
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val kind: TxKind,
-    /** 金额（最小单位，正数），币种见 [currency] */
+    /** 金额（最小单位，正数），币种见 [currency]。转账时表示从 [accountId] 转出的金额。 */
     val amountMinor: Long,
     val currency: String,
     /**
@@ -62,6 +69,10 @@ data class TransactionEntity(
     /** [rateToBase] 对应的主币种 */
     val baseCurrency: String? = null,
     val accountId: Long,
+    /** 转账/还款的目标账户（仅 [TxKind.TRANSFER] 使用） */
+    val toAccountId: Long? = null,
+    /** 转入目标账户的金额（最小单位，币种为目标账户币种；同币种转账时与 [amountMinor] 相同） */
+    val toAmountMinor: Long? = null,
     val categoryId: Long? = null,
     val merchant: String? = null,
     val note: String? = null,
@@ -73,6 +84,32 @@ data class TransactionEntity(
     /** 来自通知时：规则来源 id 和版本 */
     val sourceId: String? = null,
     val ruleVersion: Int? = null,
+)
+
+/**
+ * 商户 → 分类 / 账户历史记忆：确认通知或手动记账后自动记录，下次遇到同一商户默认预选。
+ * [sourceId] 无特定来源时存空串 ""（避免 SQLite UNIQUE 索引中 NULL 不判等的问题）。
+ */
+@Entity(
+    tableName = "merchant_memories",
+    foreignKeys = [
+        ForeignKey(entity = Category::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [
+        Index(value = ["merchantKey", "sourceId"], unique = true),
+        Index("categoryId"),
+        Index("accountId"),
+    ],
+)
+data class MerchantMemory(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val merchantKey: String,
+    val sourceId: String = "",
+    val categoryId: Long? = null,
+    val accountId: Long? = null,
+    val hitCount: Int = 1,
+    val updatedAt: Long = System.currentTimeMillis(),
 )
 
 enum class CaptureStatus {
@@ -142,12 +179,16 @@ data class PendingTransaction(
     val transactionId: Long? = null,
 )
 
-/** 交易列表用：带上账户名和分类名 */
+/** 交易列表用：带上账户名（含转账目标账户）和分类名 */
 data class TransactionRow(
     val id: Long,
     val kind: TxKind,
     val amountMinor: Long,
     val currency: String,
+    val toAccountId: Long?,
+    val toAccountName: String?,
+    val toAccountCurrency: String?,
+    val toAmountMinor: Long?,
     val merchant: String?,
     val note: String?,
     val occurredAt: Long,

@@ -25,8 +25,9 @@ fun VekselTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
-/** 支出/收入金额的颜色 */
+/** 支出/收入/转账金额的颜色 */
 object AmountColors {
     val expense = Color(0xFFC2412D)
     val income = Color(0xFF2E7D32)
+    val transfer = Color(0xFF1D64B8)
 }

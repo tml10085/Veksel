@@ -47,7 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import app.veksel.core.AmountParser
+import app.veksel.core.AmountExpr
 import app.veksel.core.Money
 import app.veksel.data.Account
 import app.veksel.data.Category
@@ -57,6 +57,7 @@ import app.veksel.data.TransactionEntity
 import app.veksel.data.TxKind
 import app.veksel.vekselApp
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import java.util.Calendar
 
 /**
@@ -82,7 +83,10 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
     var amountText by rememberSaveable { mutableStateOf("") }
     var currency by rememberSaveable { mutableStateOf("") }
     var accountId by rememberSaveable { mutableLongStateOf(0L) }
+    var toAccountId by rememberSaveable { mutableLongStateOf(0L) }
+    var toAmountText by rememberSaveable { mutableStateOf("") }
     var categoryId by rememberSaveable { mutableLongStateOf(0L) }
+    var userPickedCategory by rememberSaveable { mutableStateOf(false) }
     var merchant by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var time by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
@@ -100,32 +104,64 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
             existing = t
             t.rawCaptureId?.let { raw = repo.rawCaptures.get(it) }
             if (!loaded) {
-                kind = t.kind; amountText = Fmt.editable(t.amountMinor, t.currency); currency = t.currency
-                accountId = t.accountId; categoryId = t.categoryId ?: 0; merchant = t.merchant.orEmpty()
-                note = t.note.orEmpty(); time = t.occurredAt
+                kind = t.kind
+                amountText = Fmt.editable(t.amountMinor, t.currency)
+                currency = t.currency
+                accountId = t.accountId
+                toAccountId = t.toAccountId ?: 0L
+                val toAccCur = t.toAccountId?.let { repo.accounts.get(it)?.currency } ?: t.currency
+                toAmountText = t.toAmountMinor?.let { Fmt.editable(it, toAccCur) }.orEmpty()
+                categoryId = t.categoryId ?: 0L
+                userPickedCategory = t.categoryId != null
+                merchant = t.merchant.orEmpty()
+                note = t.note.orEmpty()
+                time = t.occurredAt
             }
         } else if (pendingId > 0) {
             val p = repo.pending.get(pendingId) ?: run { missing = true; return@LaunchedEffect }
             pending = p
             raw = repo.rawCaptures.get(p.rawCaptureId)
             if (!loaded) {
-                kind = p.kind; amountText = Fmt.editable(p.amountMinor, p.currency); currency = p.currency
-                accountId = repo.defaultAccountFor(p)?.id ?: 0; merchant = p.merchant.orEmpty(); time = p.occurredAt
+                kind = p.kind
+                amountText = Fmt.editable(p.amountMinor, p.currency)
+                currency = p.currency
+                accountId = repo.defaultAccountFor(p)?.id ?: 0L
+                categoryId = repo.defaultCategoryFor(p)?.id ?: 0L
+                merchant = p.merchant.orEmpty()
+                time = p.occurredAt
             }
         }
         loaded = true
     }
+
     // 新建时默认用第一个账户和它的币种
     LaunchedEffect(allAccounts, loaded) {
-        val first = allAccounts.firstOrNull { !it.archived }
+        val activeList = allAccounts.filter { !it.archived }
+        val first = activeList.firstOrNull()
         if (loaded && accountId == 0L && txId == 0L && pendingId == 0L && first != null) {
             accountId = first.id
             if (currency.isEmpty()) currency = first.currency
         }
+        if (loaded && kind == TxKind.TRANSFER && toAccountId == 0L) {
+            toAccountId = activeList.firstOrNull { it.id != accountId }?.id ?: 0L
+        }
+    }
+
+    // 新建或确认时，若用户还没手动挑分类，输入商户自动匹配历史记忆分类
+    LaunchedEffect(merchant, kind, loaded) {
+        if (loaded && txId == 0L && !userPickedCategory && kind != TxKind.TRANSFER && merchant.isNotBlank()) {
+            val suggested = repo.suggestForMerchant(merchant, kind, pending?.sourceId, currency)
+            if (suggested.category != null) categoryId = suggested.category.id
+        }
     }
 
     // 可选账户：未归档的，加上这笔交易当前所在的账户（可能已归档）
-    val accounts = allAccounts.filter { !it.archived || it.id == accountId }
+    val accounts = allAccounts.filter { !it.archived || it.id == accountId || it.id == toAccountId }
+    val fromAccount = accounts.firstOrNull { it.id == accountId }
+    val toAccount = accounts.firstOrNull { it.id == toAccountId }
+    val isCrossCurrencyTransfer = kind == TxKind.TRANSFER &&
+        fromAccount != null && toAccount != null &&
+        !fromAccount.currency.equals(toAccount.currency, ignoreCase = true)
 
     val title = when {
         txId > 0 -> "修改"
@@ -162,34 +198,106 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
             raw?.let { RawPreview(it, repo.rules.sourceName(p?.sourceId ?: existing?.sourceId)) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = kind == TxKind.EXPENSE, onClick = { kind = TxKind.EXPENSE; categoryId = 0 }, label = { Text("支出") })
-                FilterChip(selected = kind == TxKind.INCOME, onClick = { kind = TxKind.INCOME; categoryId = 0 }, label = { Text("收入") })
+                FilterChip(
+                    selected = kind == TxKind.EXPENSE,
+                    onClick = { kind = TxKind.EXPENSE; categoryId = 0; userPickedCategory = false },
+                    label = { Text("支出") },
+                )
+                FilterChip(
+                    selected = kind == TxKind.INCOME,
+                    onClick = { kind = TxKind.INCOME; categoryId = 0; userPickedCategory = false },
+                    label = { Text("收入") },
+                )
+                FilterChip(
+                    selected = kind == TxKind.TRANSFER,
+                    onClick = {
+                        kind = TxKind.TRANSFER
+                        categoryId = 0
+                        fromAccount?.let { currency = it.currency }
+                        if (toAccountId == 0L || toAccountId == accountId) {
+                            toAccountId = accounts.firstOrNull { it.id != accountId }?.id ?: 0L
+                        }
+                    },
+                    label = { Text("转账 / 还款") },
+                )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = amountText, onValueChange = { amountText = it; error = null },
-                    label = { Text("金额") }, singleLine = true, modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = { Text(if (kind == TxKind.TRANSFER) "转出金额（支持加减，如 50-5）" else "金额（支持加减，如 50-5）") },
+                    singleLine = true, modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 )
                 OutlinedTextField(
-                    value = currency, onValueChange = { currency = it.uppercase().take(3); error = null },
-                    label = { Text("币种") }, singleLine = true, modifier = Modifier.weight(0.6f),
+                    value = currency,
+                    onValueChange = { if (kind != TxKind.TRANSFER) { currency = it.uppercase().take(3); error = null } },
+                    readOnly = kind == TxKind.TRANSFER,
+                    label = { Text("币种") }, singleLine = true, modifier = Modifier.weight(0.55f),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("DKK", "CNY", "EUR").forEach { c ->
-                    FilterChip(selected = currency == c, onClick = { currency = c }, label = { Text(c) })
+
+            if (AmountExpr.hasOperator(amountText)) {
+                val evaluated = AmountExpr.evaluate(amountText)
+                if (evaluated != null) {
+                    Text("= ${evaluated.toPlainString()} ${currency.ifBlank { "" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
                 }
             }
 
-            AccountPicker(accounts, accountId) { a ->
-                accountId = a.id
-                if (txId == 0L && pendingId == 0L) currency = a.currency
+            if (kind != TxKind.TRANSFER) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("DKK", "CNY", "EUR").forEach { c ->
+                        FilterChip(selected = currency == c, onClick = { currency = c }, label = { Text(c) })
+                    }
+                }
             }
-            CategoryPicker(categories.filter { it.kind == kind }, categoryId) { categoryId = it }
 
-            OutlinedTextField(merchant, { merchant = it }, label = { Text("商户") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            AccountPicker(
+                labelPrefix = if (kind == TxKind.TRANSFER) "转出账户" else "账户",
+                accounts = accounts,
+                selected = accountId,
+            ) { a ->
+                accountId = a.id
+                if (kind == TxKind.TRANSFER || (txId == 0L && pendingId == 0L)) currency = a.currency
+                if (kind == TxKind.TRANSFER && toAccountId == a.id) {
+                    toAccountId = accounts.firstOrNull { it.id != a.id }?.id ?: 0L
+                }
+            }
+
+            if (kind == TxKind.TRANSFER) {
+                AccountPicker(
+                    labelPrefix = "转入账户",
+                    accounts = accounts.filter { it.id != accountId },
+                    selected = toAccountId,
+                ) { a ->
+                    toAccountId = a.id
+                }
+                if (isCrossCurrencyTransfer && toAccount != null) {
+                    OutlinedTextField(
+                        value = toAmountText,
+                        onValueChange = { toAmountText = it; error = null },
+                        label = { Text("转入到账金额（${toAccount.currency}）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    )
+                }
+            } else {
+                CategoryPicker(categories.filter { it.kind == kind }, categoryId) {
+                    categoryId = it
+                    userPickedCategory = true
+                }
+            }
+
+            OutlinedTextField(
+                merchant,
+                { merchant = it },
+                label = { Text(if (kind == TxKind.TRANSFER) "标题 / 用途（可选，如还花呗）" else "商户") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             OutlinedTextField(note, { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth())
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -221,23 +329,42 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
                     enabled = loaded && (p == null || p.status.name == "PENDING"),
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        val cur = currency.trim().uppercase()
-                        val amount = AmountParser.parse(amountText)
-                        val minor = amount?.let { Money.toMinor(it.abs(), cur) }
+                        val cur = if (kind == TxKind.TRANSFER && fromAccount != null) fromAccount.currency else currency.trim().uppercase()
+                        val amount = AmountExpr.evaluate(amountText)
+                        val minor = amount?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, cur) }
+
+                        val targetMinor: Long? = if (kind != TxKind.TRANSFER) {
+                            null
+                        } else if (!isCrossCurrencyTransfer) {
+                            minor
+                        } else {
+                            val toCur = toAccount?.currency.orEmpty()
+                            AmountExpr.evaluate(toAmountText)?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, toCur) }
+                        }
+
                         error = when {
                             !Money.isKnownCurrency(cur) -> "币种代码不对（例如 DKK、CNY）"
                             amount == null -> "金额格式不对"
+                            amount <= BigDecimal.ZERO -> "金额必须大于 0"
                             minor == null -> "$cur 最多 ${Money.fractionDigits(cur)} 位小数"
-                            minor == 0L -> "金额不能为 0"
                             accounts.none { it.id == accountId } -> "请选择账户"
+                            kind == TxKind.TRANSFER && (toAccount == null || toAccount.id == accountId) -> "请选择不同的转入账户"
+                            isCrossCurrencyTransfer && targetMinor == null -> "请填写正确的跨币种转入金额（${toAccount?.currency}）"
                             else -> null
                         }
                         if (error != null || minor == null) return@Button
                         val draft = (existing ?: TransactionEntity(kind = kind, amountMinor = 0, currency = cur, accountId = 0, occurredAt = time))
                             .copy(
-                                kind = kind, amountMinor = minor, currency = cur, accountId = accountId,
-                                categoryId = categoryId.takeIf { it > 0 }, merchant = merchant.trim().ifEmpty { null },
-                                note = note.trim().ifEmpty { null }, occurredAt = time,
+                                kind = kind,
+                                amountMinor = minor,
+                                currency = cur,
+                                accountId = accountId,
+                                toAccountId = if (kind == TxKind.TRANSFER) toAccountId else null,
+                                toAmountMinor = if (kind == TxKind.TRANSFER) targetMinor else null,
+                                categoryId = if (kind == TxKind.TRANSFER) null else categoryId.takeIf { it > 0 },
+                                merchant = merchant.trim().ifEmpty { null },
+                                note = note.trim().ifEmpty { null },
+                                occurredAt = time,
                             )
                         scope.launch {
                             if (p != null) {
@@ -279,12 +406,12 @@ private fun RawPreview(raw: RawCapture, sourceName: String) {
 }
 
 @Composable
-private fun AccountPicker(accounts: List<Account>, selected: Long, onPick: (Account) -> Unit) {
+private fun AccountPicker(labelPrefix: String, accounts: List<Account>, selected: Long, onPick: (Account) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = accounts.firstOrNull { it.id == selected }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(current?.let { "账户：${it.name}（${it.currency}）" } ?: "选择账户")
+            Text(current?.let { "$labelPrefix：${it.name}（${it.currency}）" } ?: "选择$labelPrefix")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             accounts.forEach { a ->
@@ -295,7 +422,7 @@ private fun AccountPicker(accounts: List<Account>, selected: Long, onPick: (Acco
 }
 
 @Composable
-private fun CategoryPicker(categories: List<Category>, selected: Long, onPick: (Long) -> Unit) {
+fun CategoryPicker(categories: List<Category>, selected: Long, onPick: (Long) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val byId = categories.associateBy { it.id }
     fun label(c: Category): String = c.parentId?.let { byId[it] }?.let { "${it.name} / ${c.name}" } ?: c.name
