@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import app.veksel.core.AmountExpr
 import app.veksel.core.Money
 import app.veksel.core.SchemeKind
-import app.veksel.core.SchemeMode
 import app.veksel.core.SchemeRequest
 import app.veksel.core.SchemeRouter
 import app.veksel.data.Account
@@ -74,7 +73,7 @@ import java.math.BigDecimal
 /**
  * 半透明底部弹窗速记 / 外部 Scheme 确认面板（无需 SYSTEM_ALERT_WINDOW 悬浮窗权限）：
  * - 从控制中心磁贴拉起：空白面板（自动恢复 30 分钟内未提交的草稿，记住上次选的账户）；
- * - 从 veksel://dialog 或 xxjz://api/dialog 拉起：预填金额/商户/账户/分类，点一下「记一笔」即入账并退回原应用。
+ * - 从 veksel://dialog 或 veksel://create 拉起：只预填金额/商户/账户/分类，用户点「记一笔」才入账，然后退回原应用。
  */
 class QuickRecordActivity : ComponentActivity() {
     private var incomingUri by mutableStateOf<Uri?>(null)
@@ -184,40 +183,8 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                 categoryId = matchedCategory?.id ?: 0L
                 userPickedCategory = req.categoryName != null && matchedCategory != null
             }
-
-            // veksel://create?silent=1 且参数齐全时直接静默入账
-            val reqAmount = req.amount
-            if (req.mode == SchemeMode.CREATE && uri?.getQueryParameter("silent") == "1" && reqAmount != null) {
-                val minor = Money.toMinor(reqAmount, currency)
-                if (minor != null && minor > 0L && (kind != TxKind.TRANSFER || toAccountId > 0L)) {
-                    val toAcc = accounts.firstOrNull { it.id == toAccountId }
-                    val cross = kind == TxKind.TRANSFER && toAcc != null && !toAcc.currency.equals(currency, ignoreCase = true)
-                    val toMinor = if (!cross) minor else req.toAmount?.let { Money.toMinor(it, toAcc!!.currency) }
-                    if (!cross || toMinor != null) {
-                        skipDraftSave = true
-                        repo.saveTransaction(
-                            TransactionEntity(
-                                kind = kind,
-                                amountMinor = minor,
-                                currency = currency,
-                                accountId = accountId,
-                                toAccountId = if (kind == TxKind.TRANSFER) toAccountId else null,
-                                toAmountMinor = if (kind == TxKind.TRANSFER) toMinor else null,
-                                categoryId = if (kind == TxKind.TRANSFER) null else categoryId.takeIf { it > 0L },
-                                merchant = merchant.trim().ifEmpty { null },
-                                note = note.trim().ifEmpty { null },
-                                occurredAt = System.currentTimeMillis(),
-                                origin = TxOrigin.QUICK_PANEL,
-                                sourceId = req.sourceId,
-                            )
-                        )
-                        repo.settings.lastQuickAccountId = accountId
-                        Toast.makeText(context, "已记一笔：${Fmt.signed(kind, minor, currency)}", Toast.LENGTH_SHORT).show()
-                        onDismiss()
-                        return@LaunchedEffect
-                    }
-                }
-            }
+            // 外部拉起（dialog / create）一律只预填，必须由用户点「记一笔」才入账：
+            // 这个入口是 exported + BROWSABLE，任何网页或 app 都能拉起，不能让它们直接写账。
         } else {
             val draft = repo.settings.loadQuickDraft()
             if (draft != null) {
