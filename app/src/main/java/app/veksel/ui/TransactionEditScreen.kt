@@ -58,6 +58,7 @@ import app.veksel.data.TransactionEntity
 import app.veksel.data.TxKind
 import app.veksel.vekselApp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.Calendar
@@ -153,6 +154,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
 
     // 新建或确认时，若用户还没手动挑分类，输入商户自动匹配历史记忆分类
     LaunchedEffect(merchant, kind, loaded) {
+        delay(MERCHANT_LOOKUP_DEBOUNCE_MILLIS) // 等输入停下再查，相当于防抖
         if (loaded && txId == 0L && !userPickedCategory && kind != TxKind.TRANSFER && merchant.isNotBlank()) {
             val suggested = repo.suggestForMerchant(merchant, kind, pending?.sourceId, currency)
             if (suggested.category != null) categoryId = suggested.category.id

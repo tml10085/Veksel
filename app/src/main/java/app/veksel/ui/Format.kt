@@ -56,3 +56,6 @@ object Fmt {
     fun editable(minor: Long, currency: String): String =
         Money.fromMinor(minor, currency).toPlainString()
 }
+
+/** 输入商户名时，停下这么久才去查商户记忆（防抖） */
+internal const val MERCHANT_LOOKUP_DEBOUNCE_MILLIS = 300L

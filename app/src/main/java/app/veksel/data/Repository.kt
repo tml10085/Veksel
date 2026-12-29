@@ -72,7 +72,8 @@ class Repository(
         return MerchantSuggestion(account = account, category = category)
     }
 
-    private suspend fun recordMerchantMemory(t: TransactionEntity) {
+    /** [isNew]：新记的一笔才算一次使用；修改已有交易只更新分类/账户，不加 hitCount */
+    private suspend fun recordMerchantMemory(t: TransactionEntity, isNew: Boolean = true) {
         if (t.kind == TxKind.TRANSFER) return
         val key = MerchantMemoryKey.normalize(t.merchant) ?: return
         if (t.categoryId == null && t.accountId <= 0L) return
@@ -95,7 +96,7 @@ class Repository(
                 existing.copy(
                     categoryId = t.categoryId ?: existing.categoryId,
                     accountId = t.accountId.takeIf { it > 0L } ?: existing.accountId,
-                    hitCount = existing.hitCount + 1,
+                    hitCount = existing.hitCount + if (isNew) 1 else 0,
                     updatedAt = now,
                 )
             )
@@ -262,7 +263,7 @@ class Repository(
             db.transactions().update(normalized)
             normalized.id
         }
-        recordMerchantMemory(normalized)
+        recordMerchantMemory(normalized, isNew = t.id == 0L)
         id
     }
 

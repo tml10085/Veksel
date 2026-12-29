@@ -109,6 +109,21 @@ class RepositoryTest {
         assertEquals(supermarket, db.transactions().get(secondTxId)!!.categoryId)
     }
 
+    @Test fun editingTransactionUpdatesMemoryWithoutCountingAnotherUse() = runTest {
+        val acc = db.accounts().insert(Account(name = "现金", currency = "DKK"))
+        val food = db.categories().insert(Category(name = "餐饮", kind = TxKind.EXPENSE))
+        val coffee = db.categories().insert(Category(name = "咖啡饮料", kind = TxKind.EXPENSE, parentId = food))
+        val txId = repo.saveTransaction(
+            TransactionEntity(kind = TxKind.EXPENSE, amountMinor = 4_500, currency = "DKK", accountId = acc,
+                categoryId = food, merchant = "Espresso House", occurredAt = t0)
+        )
+        // 只改备注和分类：记忆里的分类跟着改，但不算又用了一次
+        repo.saveTransaction(db.transactions().get(txId)!!.copy(note = "和同事", categoryId = coffee))
+        val m = db.merchantMemories().findExact("espresso house", "")!!
+        assertEquals(1, m.hitCount)
+        assertEquals(coffee, m.categoryId)
+    }
+
     @Test fun sameAndCrossCurrencyTransfersUpdateBothBalancesAndLockCurrency() = runTest {
         val bankCny = db.accounts().insert(Account(name = "工商银行", currency = "CNY", initialBalanceMinor = 100_000))
         val alipayCny = db.accounts().insert(Account(name = "支付宝/花呗", currency = "CNY", initialBalanceMinor = -30_000))

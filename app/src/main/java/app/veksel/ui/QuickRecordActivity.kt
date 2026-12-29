@@ -69,6 +69,7 @@ import app.veksel.data.TxKind
 import app.veksel.data.TxOrigin
 import app.veksel.vekselApp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
@@ -220,6 +221,8 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
 
     // 输入商户时自动带出历史记忆分类
     LaunchedEffect(merchant, kind) {
+        // 等输入停下 300ms 再查（LaunchedEffect 换 key 会取消上一次，相当于防抖）
+        delay(MERCHANT_LOOKUP_DEBOUNCE_MILLIS)
         if (!userPickedCategory && kind != TxKind.TRANSFER && merchant.isNotBlank()) {
             val suggested = repo.suggestForMerchant(merchant, kind, currency = currency)
             if (suggested.category != null) categoryId = suggested.category.id
