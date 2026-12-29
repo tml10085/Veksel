@@ -21,6 +21,8 @@ class SampleNotificationsTest {
         val amount: String,
         val currency: String,
         val merchant: String? = null,
+        /** 规则取出的卡名；样本里不写就不检查 */
+        val card: String? = null,
         val direction: Direction = Direction.EXPENSE,
     )
 
@@ -86,6 +88,7 @@ class SampleNotificationsTest {
             assertEquals("$name 金额", expectedMinor, tx.amountMinor)
             assertEquals("$name 币种", e.currency, tx.currency)
             assertEquals("$name 商户", e.merchant, tx.merchant)
+            e.card?.let { assertEquals("$name 卡", it, tx.card) }
             assertEquals("$name 方向", e.direction, tx.direction)
         }
     }

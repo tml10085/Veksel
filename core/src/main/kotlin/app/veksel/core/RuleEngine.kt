@@ -24,6 +24,11 @@ data class ParsedTransaction(
     val amountMinor: Long,
     val currency: String,
     val merchant: String?,
+    /**
+     * 付款用的卡（规则里的 card 分组，例如「Revolut Mastercard ••1234」）。
+     * 一个钱包 app 里绑了多张卡时，用它记住「哪张卡记到哪个账户」，不用按卡写规则。
+     */
+    val card: String? = null,
 )
 
 sealed interface ParseResult {
@@ -109,6 +114,7 @@ class RuleEngine(sources: List<SourceRules>) {
                 amountMinor = minor,
                 currency = currency,
                 merchant = group("merchant"),
+                card = group("card"),
             )
         )
     }

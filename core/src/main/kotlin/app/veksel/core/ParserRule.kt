@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
  * - amount（必须）金额文字，例如 "1.234,56"
  * - currency（可选）币种代码或符号，例如 "DKK"、"kr."、"¥"，用 [Pattern.currencySymbols] 换成代码
  * - merchant（可选）商户名
+ * - card（可选）付款用的卡，例如「Revolut Mastercard ••1234」。钱包 app 里有多张卡时用它记住卡 → 账户，不要按卡分别写规则
  */
 @Serializable
 data class SourceRules(
