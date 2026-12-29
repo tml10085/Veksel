@@ -432,4 +432,37 @@ class RepositoryTest {
         assertEquals(n, db.categories().count())
         assertEquals(DefaultData.accounts.size, db.accounts().count())
     }
+
+    @Test fun upgradeAddsMissingDefaultCategoriesOnceWithoutTouchingExisting() = runTest {
+        // 老版本的数据库：只有一部分分类，其中一个用户自己改过名、一个归档了
+        val food = db.categories().insert(Category(name = "餐饮", kind = TxKind.EXPENSE, sortOrder = 0))
+        db.categories().insert(Category(name = "超市", kind = TxKind.EXPENSE, parentId = food, sortOrder = 0))
+        db.categories().insert(Category(name = "我的咖啡", kind = TxKind.EXPENSE, parentId = food, sortOrder = 1))
+        val subs = db.categories().insert(Category(name = "订阅", kind = TxKind.EXPENSE, sortOrder = 6))
+        db.categories().insert(Category(name = "游戏", kind = TxKind.EXPENSE, archived = true, sortOrder = 9))
+        db.categories().insert(Category(name = "工资", kind = TxKind.INCOME))
+
+        repo.seedIfEmpty()
+        val all = db.categories().all()
+        fun find(name: String, parent: Long?) = all.filter { it.name == name && it.parentId == parent }
+
+        assertEquals(1, find("超市", food).size)
+        assertEquals(1, find("我的咖啡", food).size)
+        assertEquals(1, find("工资", null).size)
+        // 新加的子分类挂在已有的一级分类下面，排在最后
+        val ai = find("AI 服务", subs).single()
+        assertEquals(0, ai.sortOrder)
+        // 餐饮下已有 超市(0)、我的咖啡(1)，依次补上 外卖、餐厅、咖啡饮料、零食酒水
+        assertEquals(5, find("零食酒水", food).single().sortOrder)
+        // 归档的「游戏」是一级分类，默认表里「游戏」在「娱乐」下面，所以会新加一个；归档的那个保持归档
+        assertTrue(all.single { it.name == "游戏" && it.parentId == null }.archived)
+        assertEquals(1, find("影音制品", all.single { it.name == "娱乐" && it.parentId == null }.id).size)
+
+        // 再启动一次不会重复加（版本已记下）
+        val n = db.categories().count()
+        repo.seedIfEmpty()
+        assertEquals(n, db.categories().count())
+        // 没有账户的话会补上默认账户
+        assertEquals(DefaultData.accounts.size, db.accounts().count())
+    }
 }

@@ -105,6 +105,11 @@ class Settings(context: Context) {
         get() = prefs.getLong(KEY_EXPORT_SNOOZE, 0L)
         set(v) = prefs.edit().putLong(KEY_EXPORT_SNOOZE, v).apply()
 
+    /** 已经补过的默认分类版本（见 DefaultData.CATEGORY_VERSION） */
+    var categoryDefaultsVersion: Int
+        get() = prefs.getInt(KEY_CATEGORY_DEFAULTS, 0)
+        set(v) = prefs.edit().putInt(KEY_CATEGORY_DEFAULTS, v).apply()
+
     /** 快捷磁贴半屏速记上次选用的账户 id */
     var lastQuickAccountId: Long
         get() = prefs.getLong(KEY_LAST_QUICK_ACCOUNT, 0L)
@@ -171,6 +176,7 @@ class Settings(context: Context) {
         const val KEY_QUICK_DRAFT = "quick_record_draft"
         const val KEY_LAST_EXPORT = "last_export_at"
         const val KEY_EXPORT_SNOOZE = "export_reminder_snoozed_until"
+        const val KEY_CATEGORY_DEFAULTS = "category_defaults_version"
         const val KEY_UI_STYLE = "ui_style"
         const val KEY_DARK_MODE = "dark_mode"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"

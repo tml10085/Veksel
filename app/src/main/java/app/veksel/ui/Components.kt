@@ -260,6 +260,8 @@ private val Housing = Color(0xFF22A35A)
 private val Fun = Color(0xFFEC4899)
 private val Health = Color(0xFF14B8A6)
 private val Other = Color(0xFF8A8F98)
+private val Subs = Color(0xFF6366F1)
+private val Finance = Color(0xFF0EA5E9)
 
 /** 先按分类名对应 emoji（不动数据库）；以后分类管理加 icon 列再让用户自己选 */
 private val catLooks: Map<String, CatLook> = mapOf(
@@ -268,13 +270,22 @@ private val catLooks: Map<String, CatLook> = mapOf(
     "交通" to CatLook("🚇", Transport), "公共交通" to CatLook("🚌", Transport), "打车" to CatLook("🚕", Transport),
     "加油停车" to CatLook("⛽", Transport), "机票火车" to CatLook("🚆", Transport),
     "购物" to CatLook("🛍️", Shopping), "日用品" to CatLook("🧴", Shopping), "服饰" to CatLook("👕", Shopping),
-    "电子产品" to CatLook("📱", Shopping),
+    "电子产品" to CatLook("📱", Shopping), "美妆个护" to CatLook("💄", Shopping),
+    "零食酒水" to CatLook("🍺", Food), "共享单车" to CatLook("🚲", Transport), "手机话费" to CatLook("📶", Housing),
+    "影音制品" to CatLook("💿", Fun), "运动健身" to CatLook("🏋️", Fun), "兴趣爱好" to CatLook("🎨", Fun),
+    "AI 服务" to CatLook("🤖", Subs), "影音会员" to CatLook("📺", Subs), "软件云服务" to CatLook("☁️", Subs),
+    "新闻阅读" to CatLook("📰", Subs), "课程" to CatLook("🎓", Transport), "书籍" to CatLook("📚", Transport),
+    "请客" to CatLook("🍻", Fun),
+    "金融" to CatLook("🏦", Finance), "手续费" to CatLook("🧾", Finance), "利息" to CatLook("📈", Finance),
+    "税费" to CatLook("🏛️", Finance),
+    "奖金" to CatLook("🎉", Housing), "报销" to CatLook("🧾", Housing), "利息理财" to CatLook("📈", Housing),
+    "二手转卖" to CatLook("♻️", Housing),
     "住房" to CatLook("🏠", Housing), "房租" to CatLook("🔑", Housing), "水电网" to CatLook("💡", Housing),
     "家居" to CatLook("🛋️", Housing),
     "娱乐" to CatLook("🎮", Fun), "电影演出" to CatLook("🎬", Fun), "游戏" to CatLook("🎮", Fun),
     "旅行" to CatLook("✈️", Fun),
     "医疗" to CatLook("💊", Health), "药品" to CatLook("💊", Health), "看病" to CatLook("🏥", Health),
-    "订阅" to CatLook("🔁", Shopping), "教育" to CatLook("📚", Transport),
+    "订阅" to CatLook("🔁", Subs), "教育" to CatLook("🎓", Transport),
     "人情" to CatLook("🎁", Fun), "礼物" to CatLook("🎁", Fun), "红包" to CatLook("🧧", Fun),
     "其他" to CatLook("📦", Other),
     "工资" to CatLook("💼", Housing), "退款" to CatLook("↩️", Housing), "转账收入" to CatLook("💸", Housing),

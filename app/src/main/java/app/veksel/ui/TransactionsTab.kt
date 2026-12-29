@@ -252,34 +252,46 @@ private fun SummarySplit(label: String, value: String, color: Color) {
     }
 }
 
-/** HyperOS：2 列小块。主币种支出、收入、结余，其他币种各一块支出 */
+/**
+ * HyperOS：最上面一整块是本月支出（主币种大字，其他币种的支出小字列在下面），
+ * 下面一排两小块是收入和结余。
+ */
 @Composable
 private fun SummaryTiles(totals: List<KindTotal>, base: String) {
     val c = V.colors
     val list = byCurrency(totals, base)
     val main = list.first()
-    val tiles = buildList {
-        add(Triple("支出 ${main.currency}", Money.format(main.expense, main.currency), c.text))
-        add(Triple("收入 ${main.currency}", Money.format(main.income, main.currency), c.income))
-        list.drop(1).forEach { t -> add(Triple("支出 ${t.currency}", Money.format(t.expense, t.currency), c.text)) }
-        add(Triple("结余 ${main.currency}", signedBalance(main.balance, main.currency), c.text))
-    }
     Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        tiles.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { (label, value, color) ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(c.card)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                    ) {
-                        Text(label, color = c.muted, fontSize = 11.sp)
-                        Text(value, color = color, fontSize = 19.sp, fontWeight = FontWeight.Bold, style = Tnum,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text("本月支出", color = c.muted, fontSize = 12.sp)
+            AmountText(Money.format(main.expense, main.currency), main.currency, c.text, 32.sp,
+                Modifier.padding(top = 2.dp), weight = FontWeight.Bold)
+            val others = list.drop(1).filter { it.expense != 0L }
+            if (others.isNotEmpty()) {
+                Text(
+                    others.joinToString("   ") { "${it.currency} ${Money.format(it.expense, it.currency)}" },
+                    color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, style = Tnum,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmallTile("收入 ${main.currency}", Money.format(main.income, main.currency), c.income, Modifier.weight(1f))
+            SmallTile("结余 ${main.currency}", signedBalance(main.balance, main.currency), c.text, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun SmallTile(label: String, value: String, color: Color, modifier: Modifier) {
+    val c = V.colors
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(c.card).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(label, color = c.muted, fontSize = 11.sp)
+        Text(value, color = color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, style = Tnum,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

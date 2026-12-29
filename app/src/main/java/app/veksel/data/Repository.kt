@@ -28,19 +28,47 @@ class Repository(
     val pending get() = db.pending()
     val exporter get() = Exporter(db)
 
-    suspend fun seedIfEmpty() = db.withTransaction {
-        if (db.categories().count() == 0) {
-            DefaultData.expense.forEachIndexed { i, (name, children) ->
-                val parent = db.categories().insert(Category(name = name, kind = TxKind.EXPENSE, sortOrder = i))
-                children.forEachIndexed { j, child ->
-                    db.categories().insert(Category(name = child, kind = TxKind.EXPENSE, parentId = parent, sortOrder = j))
+    suspend fun seedIfEmpty() {
+        db.withTransaction {
+            if (db.categories().count() == 0) {
+                DefaultData.expense.forEachIndexed { i, (name, children) ->
+                    val parent = db.categories().insert(Category(name = name, kind = TxKind.EXPENSE, sortOrder = i))
+                    children.forEachIndexed { j, child ->
+                        db.categories().insert(Category(name = child, kind = TxKind.EXPENSE, parentId = parent, sortOrder = j))
+                    }
                 }
+                DefaultData.income.forEachIndexed { i, name ->
+                    db.categories().insert(Category(name = name, kind = TxKind.INCOME, sortOrder = i))
+                }
+                settings.categoryDefaultsVersion = DefaultData.CATEGORY_VERSION
             }
-            DefaultData.income.forEachIndexed { i, name ->
-                db.categories().insert(Category(name = name, kind = TxKind.INCOME, sortOrder = i))
-            }
+            if (db.accounts().count() == 0) DefaultData.accounts.forEach { db.accounts().insert(it) }
         }
-        if (db.accounts().count() == 0) DefaultData.accounts.forEach { db.accounts().insert(it) }
+        if (settings.categoryDefaultsVersion < DefaultData.CATEGORY_VERSION) {
+            addMissingDefaultCategories()
+            settings.categoryDefaultsVersion = DefaultData.CATEGORY_VERSION
+        }
+    }
+
+    /**
+     * 默认分类表更新后，给已经在用的数据库补上缺的分类：按名字（含已归档的）找，找不到才加，
+     * 加在同级最后面。不删、不改、不移动已有分类。
+     */
+    internal suspend fun addMissingDefaultCategories() = db.withTransaction {
+        val all = db.categories().all().toMutableList()
+        suspend fun ensure(name: String, kind: TxKind, parentId: Long?): Long {
+            all.firstOrNull { it.name == name && it.kind == kind && it.parentId == parentId }?.let { return it.id }
+            val order = (all.filter { it.kind == kind && it.parentId == parentId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val c = Category(name = name, kind = kind, parentId = parentId, sortOrder = order)
+            val id = db.categories().insert(c)
+            all += c.copy(id = id)
+            return id
+        }
+        DefaultData.expense.forEach { (name, children) ->
+            val parent = ensure(name, TxKind.EXPENSE, null)
+            children.forEach { ensure(it, TxKind.EXPENSE, parent) }
+        }
+        DefaultData.income.forEach { ensure(it, TxKind.INCOME, null) }
     }
 
     // ---------- 商户历史记忆 ----------
