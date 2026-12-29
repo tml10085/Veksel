@@ -96,25 +96,6 @@ fun ExportCard() {
     }
 }
 
-/** 流水页顶上的提醒：去设置页导出，或 7 天内不再提醒 */
-@Composable
-fun ExportReminderBanner(onExport: () -> Unit, onSnooze: () -> Unit) {
-    val repo = LocalContext.current.vekselApp.repo
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            Text("该备份了：${lastExportText(repo.settings.lastExportAt)}。数据只存在这台手机上。",
-                style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onSnooze) { Text("过几天再说") }
-                TextButton(onClick = onExport) { Text("去导出") }
-            }
-        }
-    }
-}
-
 const val EXPORT_SNOOZE_DAYS = 7
 val EXPORT_SNOOZE_MILLIS = EXPORT_SNOOZE_DAYS * DAY_MILLIS
 

@@ -63,6 +63,8 @@ interface AccountDao {
     fun observeBalances(): Flow<List<AccountBalance>>
 }
 
+data class KindTotal(val kind: TxKind, val currency: String, val totalMinor: Long)
+
 data class AccountBalance(val accountId: Long, val balanceMinor: Long, val otherCurrencyCount: Int)
 
 @Dao
@@ -102,6 +104,33 @@ interface TransactionDao {
         """
     )
     fun observeRows(limit: Int): Flow<List<TransactionRow>>
+
+    /** 某段时间（如一个月）的流水，新的在前 */
+    @Query(
+        """
+        SELECT t.id, t.kind, t.amountMinor, t.currency,
+               t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.merchant, t.note, t.occurredAt, t.origin,
+               a.name AS accountName, c.name AS categoryName
+        FROM transactions t
+        JOIN accounts a ON a.id = t.accountId
+        LEFT JOIN accounts a2 ON a2.id = t.toAccountId
+        LEFT JOIN categories c ON c.id = t.categoryId
+        WHERE t.occurredAt >= :from AND t.occurredAt < :to
+        ORDER BY t.occurredAt DESC, t.id DESC
+        """
+    )
+    fun observeRowsBetween(from: Long, to: Long): Flow<List<TransactionRow>>
+
+    /** 某段时间按类型和币种汇总的支出/收入（不含转账，不折算汇率） */
+    @Query(
+        """
+        SELECT kind, currency, SUM(amountMinor) AS totalMinor FROM transactions
+        WHERE occurredAt >= :from AND occurredAt < :to AND kind != 'TRANSFER'
+        GROUP BY kind, currency
+        """
+    )
+    fun observeTotals(from: Long, to: Long): Flow<List<KindTotal>>
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun get(id: Long): TransactionEntity?
