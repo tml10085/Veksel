@@ -30,6 +30,9 @@ interface AccountDao {
     @Query("SELECT COUNT(*) FROM accounts")
     suspend fun count(): Int
 
+    @Query("SELECT * FROM accounts ORDER BY id")
+    suspend fun all(): List<Account>
+
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -76,6 +79,9 @@ interface CategoryDao {
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun count(): Int
 
+    @Query("SELECT * FROM categories ORDER BY id")
+    suspend fun all(): List<Category>
+
     @Insert suspend fun insert(c: Category): Long
 }
 
@@ -103,6 +109,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE amountMinor = :amount AND currency = :currency AND occurredAt BETWEEN :from AND :to")
     suspend fun findSimilar(amount: Long, currency: String, from: Long, to: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions ORDER BY occurredAt, id")
+    suspend fun all(): List<TransactionEntity>
+
     @Insert suspend fun insert(t: TransactionEntity): Long
     @Update suspend fun update(t: TransactionEntity)
 
@@ -117,6 +126,9 @@ interface MerchantMemoryDao {
 
     @Query("SELECT * FROM merchant_memories WHERE merchantKey = :key ORDER BY updatedAt DESC, id DESC")
     suspend fun findAllForMerchant(key: String): List<MerchantMemory>
+
+    @Query("SELECT * FROM merchant_memories ORDER BY id")
+    suspend fun all(): List<MerchantMemory>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(m: MerchantMemory): Long
@@ -212,6 +224,9 @@ interface PendingDao {
 
     @Query("SELECT * FROM pending WHERE status = 'PENDING' AND amountMinor = :amount AND currency = :currency AND occurredAt BETWEEN :from AND :to")
     suspend fun findSimilarOpen(amount: Long, currency: String, from: Long, to: Long): List<PendingTransaction>
+
+    @Query("SELECT * FROM pending ORDER BY id")
+    suspend fun all(): List<PendingTransaction>
 
     @Insert suspend fun insert(p: PendingTransaction): Long
     @Update suspend fun update(p: PendingTransaction)

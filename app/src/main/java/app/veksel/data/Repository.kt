@@ -26,6 +26,7 @@ class Repository(
     val merchantMemories get() = db.merchantMemories()
     val rawCaptures get() = db.rawCaptures()
     val pending get() = db.pending()
+    val exporter get() = Exporter(db)
 
     suspend fun seedIfEmpty() = db.withTransaction {
         if (db.categories().count() == 0) {

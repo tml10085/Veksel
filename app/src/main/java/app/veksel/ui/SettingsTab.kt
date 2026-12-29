@@ -164,6 +164,8 @@ fun SettingsTab(modifier: Modifier, onDebug: () -> Unit) {
             }
         }
 
+        ExportCard()
+
         Card(Modifier.fillMaxWidth().clickable(onClick = onDebug)) {
             Column(Modifier.padding(12.dp)) {
                 Text("调试：收到的原始通知", style = MaterialTheme.typography.titleMedium)

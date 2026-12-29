@@ -18,7 +18,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +36,7 @@ fun TransactionsTab(modifier: Modifier, onOpen: (Long) -> Unit, onSetup: () -> U
     val repo = LocalContext.current.vekselApp.repo
     val rows by remember { repo.transactions.observeRows(1000) }.collectAsState(initial = null)
     val status = rememberSetupStatus()
+    var reminderTick by remember { mutableIntStateOf(0) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
         if (!status.allGood) item {
@@ -48,6 +51,18 @@ fun TransactionsTab(modifier: Modifier, onOpen: (Long) -> Unit, onSetup: () -> U
             }
         }
         val list = rows ?: return@LazyColumn
+        // reminderTick 变了就重新判断（点了「过几天再说」）
+        if (reminderTick >= 0 && exportReminderDue(repo.settings, list.size)) item(key = "export-reminder") {
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                ExportReminderBanner(
+                    onExport = onSetup,
+                    onSnooze = {
+                        repo.settings.exportReminderSnoozedUntil = System.currentTimeMillis() + EXPORT_SNOOZE_MILLIS
+                        reminderTick++
+                    },
+                )
+            }
+        }
         if (list.isEmpty()) item {
             Text("还没有记录。点右下角 + 手动记一笔，或者用控制中心「记一笔」磁贴。",
                 Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

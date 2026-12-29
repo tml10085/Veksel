@@ -60,6 +60,16 @@ class Settings(context: Context) {
         set(v) = prefs.edit().putLong(KEY_LAST_CAPTURE, v).apply()
 
     /** 快捷磁贴半屏速记上次选用的账户 id */
+    /** 上次导出备份的时间；0 表示从没导出过 */
+    var lastExportAt: Long
+        get() = prefs.getLong(KEY_LAST_EXPORT, 0L)
+        set(v) = prefs.edit().putLong(KEY_LAST_EXPORT, v).apply()
+
+    /** 「该导出备份了」提醒被用户暂时关掉到这个时间 */
+    var exportReminderSnoozedUntil: Long
+        get() = prefs.getLong(KEY_EXPORT_SNOOZE, 0L)
+        set(v) = prefs.edit().putLong(KEY_EXPORT_SNOOZE, v).apply()
+
     var lastQuickAccountId: Long
         get() = prefs.getLong(KEY_LAST_QUICK_ACCOUNT, 0L)
         set(v) = prefs.edit().putLong(KEY_LAST_QUICK_ACCOUNT, v).apply()
@@ -123,6 +133,8 @@ class Settings(context: Context) {
         const val KEY_LAST_CAPTURE = "last_capture_at"
         const val KEY_LAST_QUICK_ACCOUNT = "last_quick_account_id"
         const val KEY_QUICK_DRAFT = "quick_record_draft"
+        const val KEY_LAST_EXPORT = "last_export_at"
+        const val KEY_EXPORT_SNOOZE = "export_reminder_snoozed_until"
         const val QUICK_DRAFT_TTL_MILLIS = 30 * 60_000L
     }
 }
