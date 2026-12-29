@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
@@ -12,7 +11,12 @@ val releaseVersion = System.getenv("VEKSEL_VERSION")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "app.veksel"
-    compileSdk = 35
+    // Haze 等新版库要求用 Android 17（API 37.1）的 SDK 编译；targetSdk 先不动，免得系统行为变化
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "app.veksel"
@@ -57,10 +61,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -76,10 +76,10 @@ android {
 // 改成由 Gradle 下载（有缓存），测试用离线模式读这个目录。版本要和测试里 @Config(sdk = [34]) 对应。
 // 每个版本单独一个 configuration：放在同一个里，Gradle 会把同名模块的低版本当成冲突去掉
 val robolectricSdk34: Configuration by configurations.creating { isTransitive = false }
-val robolectricSdk35: Configuration by configurations.creating { isTransitive = false }
+val robolectricSdkMax: Configuration by configurations.creating { isTransitive = false }
 val robolectricJars = layout.buildDirectory.dir("robolectric-jars")
 val copyRobolectricJars by tasks.registering(Sync::class) {
-    from(robolectricSdk34, robolectricSdk35)
+    from(robolectricSdk34, robolectricSdkMax)
     into(robolectricJars)
 }
 tasks.withType<Test>().configureEach {
@@ -98,26 +98,30 @@ ksp {
 dependencies {
     implementation(project(":core"))
 
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
 
-    val room = "2.6.1"
+    // 底栏毛玻璃（Apache-2.0，不带任何权限）
+    implementation("dev.chrisbanes.haze:haze:2.3.0")
+    implementation("dev.chrisbanes.haze:haze-blur:2.3.0")
+
+    val room = "2.8.5"
     implementation("androidx.room:room-runtime:$room")
     implementation("androidx.room:room-ktx:$room")
     ksp("androidx.room:room-compiler:$room")
 
     testImplementation("junit:junit:4.13.2")
     // 用 Robolectric 在电脑上跑数据库和 Repository 的测试（不需要手机）
-    testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation("androidx.test:core:1.6.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.test:core:1.7.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
-    // Robolectric 启动时还会读它支持的最高版本（SDK 35）
-    robolectricSdk35("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+    // Robolectric 启动时还会读它支持的最高版本（4.18 是 SDK 37）
+    robolectricSdkMax("org.robolectric:android-all-instrumented:17-robolectric-16653203-i7")
 }

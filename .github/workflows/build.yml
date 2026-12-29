@@ -42,7 +42,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: "8.9"
+          gradle-version: "9.9.4"
 
       # 解析规则的单元测试（用 samples/ 里的真实通知）：没通过就不出包
       - name: Unit tests
