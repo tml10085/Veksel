@@ -1,0 +1,13 @@
+{
+  "packageName": "com.tencent.mm",
+  "title": "微信支付",
+  "text": "已支付¥123.00",
+  "bigText": null,
+  "expect": {
+    "amount": "123.00",
+    "currency": "CNY",
+    "merchant": null,
+    "direction": "expense"
+  },
+  "note": "收到于 2026-12-29 06:55:13。原样本金额打码成 xxx.00，这里换成数字 123.00，其余原文未改。通知里没有商户名。"
+}

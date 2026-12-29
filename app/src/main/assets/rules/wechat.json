@@ -2,8 +2,16 @@
   "id": "wechat",
   "name": "微信支付",
   "packages": ["com.tencent.mm"],
-  "version": 1,
-  "notes": "还没有规则：等样本。微信支付经常不推系统通知，要靠月底导入账单补。",
+  "version": 2,
+  "notes": "v2：按 samples/notifications/wechat/ 的样本写（1 条：标题「微信支付」，正文「已支付¥金额」，没有商户名）。微信支付经常不推系统通知，要靠月底导入账单补。全角 ￥ 没有样本，只是一并接受。",
   "captureIf": "微信支付",
-  "patterns": []
+  "patterns": [
+    {
+      "id": "paid",
+      "direction": "expense",
+      "regex": "^微信支付\\n已支付\\s*(?<currency>[¥￥])\\s*(?<amount>[0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*$",
+      "currencySymbols": { "¥": "CNY", "￥": "CNY" },
+      "decimalSeparator": "DOT"
+    }
+  ]
 }

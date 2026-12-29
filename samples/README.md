@@ -18,7 +18,7 @@
     "amount": "123.45",
     "currency": "DKK",
     "merchant": "商户名",
-    "direction": "EXPENSE"
+    "direction": "expense"
   },
   "note": "收到于 2027-01-03；金额已打码"
 }
@@ -26,7 +26,7 @@
 
 - `amount` 用点做小数点、不带千位分隔（`1234.56`），和通知里的写法无关。
 - `merchant` 规则取不到商户时写 `null` 或省略。
-- `direction`：`EXPENSE`（支出）或 `INCOME`（收入），省略即支出。
+- `direction`：`expense`（支出）或 `income`（收入），小写，和规则文件一样；省略即支出。
 - `expect` 为 `null`：这条**不应该**被识别成交易（营销、失败的付款、验证码等），用来防止误识别。
 
 ## 打码
