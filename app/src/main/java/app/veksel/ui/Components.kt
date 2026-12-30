@@ -387,7 +387,7 @@ fun AmountText(
 
 // ---------------------------------------------------------------- 分类图标
 
-private data class CatLook(val emoji: String, val hue: Color)
+private data class CatLook(val glyph: String, val hue: Color)
 
 private val Food = Color(0xFFF29A2E)
 private val Transport = Color(0xFF3B82F6)
@@ -399,62 +399,64 @@ private val Other = Color(0xFF8A8F98)
 private val Subs = Color(0xFF6366F1)
 private val Finance = Color(0xFF0EA5E9)
 
-/** 按分类名对应默认 emoji 和色调；用户在分类管理里自选的图标（Category.icon）优先 */
+/** 按分类名对应默认线条图标（[CategoryGlyphs]）和色调；用户在分类管理里自选的图标（Category.icon）优先 */
 private val catLooks: Map<String, CatLook> = mapOf(
-    "餐饮" to CatLook("🍜", Food), "超市" to CatLook("🛒", Food), "外卖" to CatLook("🥡", Food),
-    "餐厅" to CatLook("🍽️", Food), "咖啡饮料" to CatLook("☕", Food),
-    "交通" to CatLook("🚇", Transport), "公共交通" to CatLook("🚌", Transport), "打车" to CatLook("🚕", Transport),
-    "加油停车" to CatLook("⛽", Transport), "机票火车" to CatLook("🚆", Transport),
-    "购物" to CatLook("🛍️", Shopping), "日用品" to CatLook("🧴", Shopping), "服饰" to CatLook("👕", Shopping),
-    "电子产品" to CatLook("📱", Shopping), "美妆个护" to CatLook("💄", Shopping),
-    "零食酒水" to CatLook("🍺", Food), "共享单车" to CatLook("🚲", Transport), "手机话费" to CatLook("📶", Housing),
-    "影音制品" to CatLook("💿", Fun), "运动健身" to CatLook("🏋️", Fun), "兴趣爱好" to CatLook("🎨", Fun),
-    "AI 服务" to CatLook("🤖", Subs), "影音会员" to CatLook("📺", Subs), "软件云服务" to CatLook("☁️", Subs),
-    "新闻阅读" to CatLook("📰", Subs), "课程" to CatLook("🎓", Transport), "书籍" to CatLook("📚", Transport),
-    "请客" to CatLook("🍻", Fun),
-    "金融" to CatLook("🏦", Finance), "手续费" to CatLook("🧾", Finance), "利息" to CatLook("📈", Finance),
-    "税费" to CatLook("🏛️", Finance),
-    "奖金" to CatLook("🎉", Housing), "报销" to CatLook("🧾", Housing), "利息理财" to CatLook("📈", Housing),
-    "二手转卖" to CatLook("♻️", Housing),
-    "住房" to CatLook("🏠", Housing), "房租" to CatLook("🔑", Housing), "水电网" to CatLook("💡", Housing),
-    "家居" to CatLook("🛋️", Housing),
-    "娱乐" to CatLook("🎮", Fun), "电影演出" to CatLook("🎬", Fun), "游戏" to CatLook("🎮", Fun),
-    "旅行" to CatLook("✈️", Fun),
-    "医疗" to CatLook("💊", Health), "药品" to CatLook("💊", Health), "看病" to CatLook("🏥", Health),
-    "订阅" to CatLook("🔁", Subs), "教育" to CatLook("🎓", Transport),
-    "人情" to CatLook("🎁", Fun), "礼物" to CatLook("🎁", Fun), "红包" to CatLook("🧧", Fun),
-    "其他" to CatLook("📦", Other),
-    "工资" to CatLook("💼", Housing), "退款" to CatLook("↩️", Housing), "转账收入" to CatLook("💸", Housing),
-    "其他收入" to CatLook("💰", Housing),
+    "餐饮" to CatLook("bowl", Food), "超市" to CatLook("cart", Food), "外卖" to CatLook("takeout", Food),
+    "餐厅" to CatLook("dining", Food), "咖啡饮料" to CatLook("cup", Food), "零食酒水" to CatLook("wine", Food),
+    "交通" to CatLook("train", Transport), "公共交通" to CatLook("bus", Transport), "打车" to CatLook("car", Transport),
+    "加油停车" to CatLook("fuel", Transport), "机票火车" to CatLook("plane", Transport), "共享单车" to CatLook("bike", Transport),
+    "购物" to CatLook("bag", Shopping), "日用品" to CatLook("bottle", Shopping), "服饰" to CatLook("shirt", Shopping),
+    "电子产品" to CatLook("phone", Shopping), "美妆个护" to CatLook("sparkle", Shopping), "住房" to CatLook("house", Housing),
+    "房租" to CatLook("key", Housing), "水电网" to CatLook("bulb", Housing), "家居" to CatLook("sofa", Housing),
+    "手机话费" to CatLook("signal", Housing), "娱乐" to CatLook("gamepad", Fun), "电影演出" to CatLook("film", Fun),
+    "游戏" to CatLook("gamepad", Fun), "旅行" to CatLook("suitcase", Fun), "影音制品" to CatLook("disc", Fun),
+    "运动健身" to CatLook("dumbbell", Fun), "兴趣爱好" to CatLook("palette", Fun), "医疗" to CatLook("pill", Health),
+    "药品" to CatLook("pill", Health), "看病" to CatLook("medical", Health), "订阅" to CatLook("repeat", Subs),
+    "AI 服务" to CatLook("robot", Subs), "影音会员" to CatLook("tv", Subs), "软件云服务" to CatLook("cloud", Subs),
+    "新闻阅读" to CatLook("news", Subs), "教育" to CatLook("cap", Transport), "课程" to CatLook("cap", Transport),
+    "书籍" to CatLook("book", Transport), "人情" to CatLook("gift", Fun), "礼物" to CatLook("gift", Fun),
+    "红包" to CatLook("envelope", Fun), "请客" to CatLook("cheers", Fun), "金融" to CatLook("bank", Finance),
+    "手续费" to CatLook("receipt", Finance), "利息" to CatLook("trend", Finance), "税费" to CatLook("percent", Finance),
+    "其他" to CatLook("box", Other), "工资" to CatLook("briefcase", Housing), "奖金" to CatLook("star", Housing),
+    "退款" to CatLook("undo", Housing), "报销" to CatLook("receipt", Housing), "转账收入" to CatLook("transfer", Housing),
+    "利息理财" to CatLook("trend", Housing), "二手转卖" to CatLook("recycle", Housing), "其他收入" to CatLook("coins", Housing),
 )
 
 private fun lookFor(kind: TxKind, categoryName: String?): CatLook = when {
-    kind == TxKind.TRANSFER -> CatLook("🔄", Transport)
-    kind == TxKind.ADJUST -> CatLook("⚖️", Other)
+    kind == TxKind.TRANSFER -> CatLook("transfer", Transport)
+    kind == TxKind.ADJUST -> CatLook("scale", Other)
     categoryName != null && catLooks.containsKey(categoryName) -> catLooks.getValue(categoryName)
-    kind == TxKind.INCOME -> CatLook("💰", Housing)
-    else -> CatLook("💳", Other)
+    kind == TxKind.INCOME -> CatLook("coins", Housing)
+    else -> CatLook("card", Other)
 }
 
-/** 分类的色调（流水左边的色条用），比原色淡一点，不像荧光笔 */
+/** 分类的色调（流水左边的色条、图标线条用），比原色淡一点，不像荧光笔 */
 @Composable
 fun categoryHue(kind: TxKind, categoryName: String?): Color = lerp(lookFor(kind, categoryName).hue, V.colors.card, 0.15f)
 
 /**
- * 分类图标：彩色淡底 + emoji。MD 圆角方块，HyperOS 圆形。
- * [neutral]：中性浅灰底的圆角方块（HyperOS 流水用，颜色交给左边的色条）。
+ * 分类图标：线条图标，颜色和左边色条同一个色调。MD 彩色淡底圆角方块，HyperOS 彩色淡底圆形。
+ * [neutral]：中性浅灰底的圆角方块（HyperOS 流水用）。
+ * [icon]：用户自选的图标，「@名字」是线条图标；以前选的 emoji 照样显示。
  */
 @Composable
 fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp, icon: String? = null, neutral: Boolean = false) {
-    val look = lookFor(kind, categoryName).let { if (!icon.isNullOrBlank() && kind != TxKind.TRANSFER) it.copy(emoji = icon) else it }
+    val look = lookFor(kind, categoryName)
+    val custom = icon?.takeIf { it.isNotBlank() && kind != TxKind.TRANSFER }
+    val glyph = CategoryGlyphs.get(CategoryGlyphs.keyOf(custom) ?: look.glyph)
     val c = V.colors
+    val tint = lerp(look.hue, c.card, 0.15f)
     val shape = if (V.hyper && !neutral) CircleShape else RoundedCornerShape(size / 3)
     val bg = if (neutral) c.text.copy(alpha = if (c.dark) 0.10f else 0.05f) else look.hue.copy(alpha = if (c.dark) 0.22f else 0.14f)
     Box(
         Modifier.size(size).clip(shape).background(bg),
         contentAlignment = Alignment.Center,
     ) {
-        Text(look.emoji, fontSize = (size.value * 0.5f).sp)
+        if (custom != null && CategoryGlyphs.keyOf(custom) == null) {
+            Text(custom, fontSize = (size.value * 0.5f).sp)
+        } else if (glyph != null) {
+            Icon(glyph, null, Modifier.size(size * 0.56f), tint = tint)
+        }
     }
 }
 

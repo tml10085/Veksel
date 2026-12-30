@@ -1,5 +1,8 @@
 package app.veksel.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,14 +46,6 @@ import app.veksel.vekselApp
 import kotlinx.coroutines.launch
 
 /** 图标选择里列出来的常用 emoji；也可以自己输入任意一个 */
-private val ICON_CHOICES = listOf(
-    "🍜", "🍔", "☕", "🍺", "🛒", "🥡", "🍰", "🍎",
-    "🚇", "🚕", "🚲", "⛽", "✈️", "🚆", "🅿️", "🚗",
-    "🛍️", "👕", "📱", "💻", "💄", "🧴", "🎁", "💿",
-    "🏠", "💡", "🔑", "🛋️", "📶", "🧾", "🏦", "📈",
-    "🎮", "🎬", "🎨", "🏋️", "⚽", "📚", "🎓", "🤖",
-    "💊", "🏥", "🐱", "👶", "💇", "🧧", "💼", "💰",
-)
 
 /** 分类管理：两级分类的新增、改名、换图标、排序、归档/删除 */
 @Composable
@@ -224,18 +219,26 @@ private fun CategoryDialog(
                     CategoryIcon(initial.kind, name.trim(), 44.dp, icon.ifBlank { null })
                     OutlinedTextField(name, { name = it.take(12) }, label = { Text("名称") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
-                OutlinedTextField(
-                    icon, { v -> icon = lastSymbol(v) },
-                    label = { Text("图标（一个 emoji，空着用默认）") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ICON_CHOICES.forEach { e ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (icon.isNotBlank() && CategoryGlyphs.keyOf(icon) == null) "图标：现在是以前选的 emoji，点下面换成线条图标"
+                        else "图标（再点一次取消，用默认）",
+                        Modifier.weight(1f), color = c.muted, fontSize = 12.sp,
+                    )
+                    if (icon.isNotBlank()) TextButton(onClick = { icon = "" }) { Text("用默认") }
+                }
+                FlowRow(
+                    Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    CategoryGlyphs.keys.forEach { k ->
+                        val v = "@$k"
                         Box(
-                            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
-                                .then(if (e == icon) Modifier.border(2.dp, c.primary, RoundedCornerShape(10.dp)) else Modifier)
-                                .clickable { icon = if (icon == e) "" else e },
-                            contentAlignment = Alignment.Center,
-                        ) { Text(e, fontSize = 20.sp) }
+                            Modifier.clip(RoundedCornerShape(12.dp))
+                                .then(if (v == icon) Modifier.border(2.dp, c.primary, RoundedCornerShape(12.dp)) else Modifier)
+                                .clickable { icon = if (icon == v) "" else v }
+                                .padding(2.dp),
+                        ) { CategoryIcon(initial.kind, name.trim(), 34.dp, v, neutral = true) }
                     }
                 }
             }
@@ -254,17 +257,3 @@ private fun CategoryDialog(
     )
 }
 
-/**
- * 只留输入的最后一个字符簇：已经有图标时再输入一个，就换成新的。
- * （emoji 可能由好几个码点组成，例如 🏋️ 带变体选择符，所以按字符簇切）
- */
-private fun lastSymbol(s: String): String {
-    val t = s.trim()
-    if (t.isEmpty()) return ""
-    val bi = java.text.BreakIterator.getCharacterInstance()
-    bi.setText(t)
-    val end = bi.last()
-    val prev = bi.previous()
-    val start = if (prev == java.text.BreakIterator.DONE) 0 else prev
-    return t.substring(start, end)
-}
