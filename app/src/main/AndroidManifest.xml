@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- ML Kit 依赖的 Google datatransport（匿名使用统计上报）会带进这个权限：不要 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
     <application
         android:name=".VekselApp"
         android:allowBackup="false"
@@ -73,6 +76,39 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- 截图记账：系统分享图片进来（单张 / 多张）。分享时系统临时授权读这几张图，不需要相册权限 -->
+        <activity
+            android:name=".ui.ScreenshotActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/share_label"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          ML Kit 通过 Google datatransport 上报匿名使用统计（不含图片和文字，但也是联网）。
+          去掉它的上报服务：没有后端可用，统计事件直接丢弃，不影响识别。
+        -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            tools:node="remove" />
+        <receiver
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            tools:node="remove" />
 
         <!-- 自动备份的系统定时任务（JobScheduler）；BIND_JOB_SERVICE 只有系统能绑定，不是应用申请的权限 -->
         <service

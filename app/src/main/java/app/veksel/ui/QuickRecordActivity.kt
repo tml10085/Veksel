@@ -96,6 +96,14 @@ import java.math.BigDecimal
 class QuickRecordActivity : ComponentActivity() {
     private var incomingUri by mutableStateOf<Uri?>(null)
     private var launchSeq by mutableIntStateOf(0)
+    /** 截图识别带过来的时间（0 = 没有，用保存时的时间）和来源标记 */
+    private var incomingTime by mutableLongStateOf(0L)
+    private var fromScreenshot by mutableStateOf(false)
+
+    private fun readExtras(i: Intent?) {
+        incomingTime = i?.getLongExtra(EXTRA_OCCURRED_AT, 0L) ?: 0L
+        fromScreenshot = i?.getBooleanExtra(EXTRA_FROM_SCREENSHOT, false) ?: false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -106,11 +114,14 @@ class QuickRecordActivity : ComponentActivity() {
             overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
         }
         incomingUri = intent?.data
+        readExtras(intent)
         setContent {
             VekselTheme {
                 QuickRecordSheet(
                     uri = incomingUri,
                     launchSeq = launchSeq,
+                    occurredAt = incomingTime,
+                    fromScreenshot = fromScreenshot,
                     onDismiss = { finish() },
                 )
             }
@@ -127,7 +138,19 @@ class QuickRecordActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         incomingUri = intent.data
+        readExtras(intent)
         launchSeq++
+    }
+
+    companion object {
+        const val EXTRA_OCCURRED_AT = "app.veksel.extra.OCCURRED_AT"
+        const val EXTRA_FROM_SCREENSHOT = "app.veksel.extra.FROM_SCREENSHOT"
+
+        /** 截图识别后打开速记面板预填（照样要用户点「记一笔」） */
+        fun prefill(context: android.content.Context, uri: Uri, occurredAt: Long?, fromScreenshot: Boolean): Intent =
+            Intent(Intent.ACTION_VIEW, uri, context, QuickRecordActivity::class.java)
+                .putExtra(EXTRA_OCCURRED_AT, occurredAt ?: 0L)
+                .putExtra(EXTRA_FROM_SCREENSHOT, fromScreenshot)
     }
 }
 
@@ -142,7 +165,7 @@ private fun parseIncomingUri(uri: Uri?): SchemeRequest? {
 }
 
 @Composable
-private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
+private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromScreenshot: Boolean, onDismiss: () -> Unit) {
     // 面板显示状态：收起时先播放滑下动画，播完再 onDismiss（关掉窗口）
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     val dismiss: () -> Unit = { shown.targetState = false }
@@ -356,8 +379,8 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                         categoryId = if (kind == TxKind.TRANSFER) null else categoryId.takeIf { it > 0L },
                         merchant = merchant.trim().ifEmpty { null },
                         note = note.trim().ifEmpty { null },
-                        occurredAt = System.currentTimeMillis(),
-                        origin = TxOrigin.QUICK_PANEL,
+                        occurredAt = occurredAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        origin = if (fromScreenshot) TxOrigin.SCREENSHOT_OCR else TxOrigin.QUICK_PANEL,
                         sourceId = req?.sourceId,
                     )
                     )
@@ -485,6 +508,11 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, onDismiss: () -> Unit) {
                         Modifier.fillMaxWidth(), color = c.faint, fontSize = 12.sp, style = Tnum, textAlign = TextAlign.End,
                     )
                 }
+            }
+
+            if (occurredAt > 0L) {
+                Text((if (fromScreenshot) "来自截图 · " else "") + "时间 " + Fmt.full(occurredAt),
+                    color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
             }
 
             // 账户：一排点一下就选

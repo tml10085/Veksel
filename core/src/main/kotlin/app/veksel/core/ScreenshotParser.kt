@@ -1,0 +1,241 @@
+package app.veksel.core
+
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+/** OCR 认出来的一行字和它在图上的位置（像素） */
+data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val height: Int get() = bottom - top
+    val centerY: Int get() = (top + bottom) / 2
+}
+
+/** 一张截图的 OCR 结果 */
+data class OcrPage(val width: Int, val height: Int, val lines: List<OcrLine>)
+
+/** 从截图里认出来的一笔（都要用户确认才入账） */
+data class ScreenshotTx(
+    val direction: Direction,
+    /** 正数 */
+    val amount: BigDecimal,
+    /** 看不出币种时为空（用账户的币种） */
+    val currency: String?,
+    val merchant: String?,
+    /** 截图上的时间（没有时区，按手机时区算）；看不出就为空 */
+    val occurredAt: LocalDateTime?,
+    /** 看出是哪个 app 的截图：alipay / wechat；看不出为空 */
+    val sourceId: String?,
+)
+
+/**
+ * 截图识别的通用解析（不针对某一个 app 的版面）：
+ *
+ * - **单笔页**（付款成功页、账单详情页）：字最大的那个金额就是这笔的金额；商户优先看「商户名称 / 收款方」这类标签，
+ *   没有就取金额上面（或下面）最近的一行字；时间找完整的「年-月-日 时:分」。
+ * - **账单列表**（支付宝 / 微信账单长截图）：右半边有两行以上带 +/- 号的金额，就按列表拆：每个金额同一行左边是商户，
+ *   下面一行是时间（「12-29 14:20」「今天 14:20」「昨天 14:20」都认）。
+ *
+ * 还没有用真实截图样本校过（样本放 `samples/screenshots/`），认错的地方用户在确认时改；
+ * 有了样本以后再按 app 加专门的版面解析。
+ */
+object ScreenshotParser {
+
+    fun parse(page: OcrPage, today: LocalDate): List<ScreenshotTx> {
+        // 去掉状态栏（时间、电量）那一条
+        val lines = page.lines
+            .map { it.copy(text = normalize(it.text)) }
+            .filter { it.text.isNotBlank() && it.top >= page.height * STATUS_BAR_FRACTION }
+        if (lines.isEmpty()) return emptyList()
+        val all = lines.joinToString("\n") { it.text }
+        val source = guessSource(all)
+        val pageCurrency = when {
+            CNY_HINT.containsMatchIn(all) -> "CNY"
+            else -> null
+        }
+
+        val list = parseList(lines, page, today, source, pageCurrency)
+        if (list.size >= 2) return list
+        return listOfNotNull(parseSingle(lines, today, source, pageCurrency))
+    }
+
+    // ------------------------------------------------------------ 单笔页
+
+    private fun parseSingle(lines: List<OcrLine>, today: LocalDate, source: String?, pageCurrency: String?): ScreenshotTx? {
+        val amounts = lines.mapNotNull { l -> parseAmountLine(l.text)?.let { l to it } }
+        // 字最大的那个；一样大取靠上的
+        val (line, amt) = amounts.maxWithOrNull(compareBy<Pair<OcrLine, AmountMatch>> { it.first.height }.thenBy { -it.first.top })
+            ?: return null
+        val all = lines.joinToString("\n") { it.text }
+        val direction = when {
+            amt.sign == '+' -> Direction.INCOME
+            amt.sign == '-' -> Direction.EXPENSE
+            INCOME_PAGE.containsMatchIn(all) && !EXPENSE_PAGE.containsMatchIn(all) -> Direction.INCOME
+            else -> Direction.EXPENSE
+        }
+        val merchant = labeledValue(lines, MERCHANT_LABELS) ?: nearbyMerchant(lines, line)
+        val time = labeledTime(lines, today) ?: lines.firstNotNullOfOrNull { parseFullTime(it.text) }
+        return ScreenshotTx(direction, amt.value, amt.currency ?: pageCurrency, merchant, time, source)
+    }
+
+    /** 「商户名称  星巴克」「收款方：张三」：同一行冒号后面、同一行右边、或者下一行 */
+    private fun labeledValue(lines: List<OcrLine>, labels: List<String>): String? {
+        for (label in labels) {
+            val l = lines.firstOrNull { it.text.startsWith(label) } ?: continue
+            val rest = l.text.removePrefix(label).trimStart(':', '：', ' ').trim()
+            if (rest.isNotEmpty()) return cleanMerchant(rest)
+            val right = lines.filter { it !== l && it.left > l.right && kotlin.math.abs(it.centerY - l.centerY) < l.height }
+                .minByOrNull { it.left }
+            if (right != null) return cleanMerchant(right.text)
+            val below = lines.filter { it.top >= l.bottom && it.top - l.bottom < l.height * 2 }.minByOrNull { it.top }
+            if (below != null) return cleanMerchant(below.text)
+        }
+        return null
+    }
+
+    private fun labeledTime(lines: List<OcrLine>, today: LocalDate): LocalDateTime? {
+        for (label in TIME_LABELS) {
+            val l = lines.firstOrNull { it.text.startsWith(label) } ?: continue
+            parseFullTime(l.text)?.let { return it }
+            lines.filter { it !== l && it.left > l.right && kotlin.math.abs(it.centerY - l.centerY) < l.height }
+                .minByOrNull { it.left }?.let { r -> parseFullTime(r.text) ?: parseShortTime(r.text, today) }?.let { return it }
+        }
+        return null
+    }
+
+    /** 金额上面最近的一行（支付宝账单详情、微信付款页商户都在金额上面），没有再看下面 */
+    private fun nearbyMerchant(lines: List<OcrLine>, amountLine: OcrLine): String? {
+        fun ok(l: OcrLine) = l !== amountLine && !NOT_MERCHANT.containsMatchIn(l.text) &&
+            parseAmountLine(l.text) == null && parseFullTime(l.text) == null && l.text.any { it.isLetter() }
+        val reach = amountLine.height * 3
+        val above = lines.filter { ok(it) && it.bottom <= amountLine.top + amountLine.height / 4 && amountLine.top - it.bottom < reach }
+            .maxByOrNull { it.bottom }
+        val below = lines.filter { ok(it) && it.top >= amountLine.bottom - amountLine.height / 4 && it.top - amountLine.bottom < reach }
+            .minByOrNull { it.top }
+        return (above ?: below)?.let { cleanMerchant(it.text) }
+    }
+
+    // ------------------------------------------------------------ 账单列表
+
+    private fun parseList(lines: List<OcrLine>, page: OcrPage, today: LocalDate, source: String?, pageCurrency: String?): List<ScreenshotTx> {
+        val rows = lines.mapNotNull { l ->
+            val amt = parseAmountLine(l.text) ?: return@mapNotNull null
+            // 列表里的金额都带符号、靠右
+            if (amt.sign == null || l.left < page.width / 2) return@mapNotNull null
+            l to amt
+        }.sortedBy { it.first.top }
+        if (rows.size < 2) return emptyList()
+        return rows.mapIndexed { i, (line, amt) ->
+            val nextTop = rows.getOrNull(i + 1)?.first?.top ?: Int.MAX_VALUE
+            val left = lines.filter { it.right <= line.left && kotlin.math.abs(it.centerY - line.centerY) < line.height }
+                .maxByOrNull { it.right - it.left }
+            // 同一条记录里、金额下面的时间
+            val time = lines.filter { it.top >= line.bottom - line.height / 2 && it.top < nextTop && it.top - line.bottom < line.height * 3 }
+                .sortedBy { it.top }
+                .firstNotNullOfOrNull { parseFullTime(it.text) ?: parseShortTime(it.text, today) }
+            ScreenshotTx(
+                direction = if (amt.sign == '+') Direction.INCOME else Direction.EXPENSE,
+                amount = amt.value,
+                currency = amt.currency ?: pageCurrency,
+                merchant = left?.let { cleanMerchant(it.text) },
+                occurredAt = time,
+                sourceId = source,
+            )
+        }
+    }
+
+    // ------------------------------------------------------------ 金额
+
+    private data class AmountMatch(val value: BigDecimal, val sign: Char?, val currency: String?)
+
+    /** 整行只有一个金额（可带 +/-、货币符号或单位）才算；要有两位小数或货币符号，免得把年份、单号当金额 */
+    private fun parseAmountLine(text: String): AmountMatch? {
+        val m = AMOUNT_LINE.matchEntire(text.replace(" ", "")) ?: return null
+        val sign = (m.groupValues[1] + m.groupValues[3]).firstOrNull()
+        val symbol = m.groupValues[2].ifEmpty { m.groupValues[5] }
+        val number = m.groupValues[4]
+        val hasDecimals = Regex("""[.,]\d{2}$""").containsMatchIn(number)
+        if (!hasDecimals && symbol.isEmpty()) return null
+        val currency = SYMBOLS[symbol.lowercase().trimEnd('.')]
+        // 45,50（丹麦）和 1,234.56（人民币）都有：按 AmountParser 的规则猜小数点
+        val value = AmountParser.parse(number)?.abs() ?: return null
+        if (value.signum() <= 0) return null
+        return AmountMatch(value, sign, currency)
+    }
+
+    // ------------------------------------------------------------ 时间
+
+    /** 2026-12-29 14:20(:05)、2026/12/29 14:20、2026年12月29日 14:20 */
+    fun parseFullTime(text: String): LocalDateTime? {
+        val m = FULL_TIME.find(text) ?: return null
+        val (y, mo, d, h, mi) = m.destructured
+        return runCatching {
+            LocalDateTime.of(y.toInt(), mo.toInt(), d.toInt(), h.toInt(), mi.toInt(), m.groupValues[6].ifEmpty { "0" }.toInt())
+        }.getOrNull()
+    }
+
+    /** 12-29 14:20、12月29日 14:20、今天 14:20、昨天 14:20（没有年份：比今天晚就算去年） */
+    fun parseShortTime(text: String, today: LocalDate): LocalDateTime? {
+        RELATIVE_TIME.find(text)?.let { m ->
+            val day = if (m.groupValues[1] == "今天") today else today.minusDays(1)
+            return runCatching { day.atTime(LocalTime.of(m.groupValues[2].toInt(), m.groupValues[3].toInt())) }.getOrNull()
+        }
+        val m = SHORT_TIME.find(text) ?: return null
+        return runCatching {
+            var date = LocalDate.of(today.year, m.groupValues[1].toInt(), m.groupValues[2].toInt())
+            if (date.isAfter(today)) date = date.minusYears(1)
+            date.atTime(m.groupValues[3].toInt(), m.groupValues[4].toInt())
+        }.getOrNull()
+    }
+
+    // ------------------------------------------------------------ 杂项
+
+    private fun guessSource(all: String): String? = when {
+        ALIPAY_HINT.containsMatchIn(all) -> "alipay"
+        WECHAT_HINT.containsMatchIn(all) -> "wechat"
+        else -> null
+    }
+
+    private fun cleanMerchant(s: String): String? = s.trim().trim('>', '›', ' ').takeIf { it.isNotEmpty() }
+
+    /** 全角转半角，常见的 OCR 混淆：全角符号、中文冒号旁的空格 */
+    fun normalize(s: String): String = buildString(s.length) {
+        for (c in s) append(
+            when (c) {
+                '－', '—', '–', '−' -> '-'
+                '＋' -> '+'
+                '，' -> ','
+                '．', '。' -> if (isNotEmpty() && last().isDigit()) '.' else c
+                in '０'..'９' -> '0' + (c - '０')
+                else -> c
+            },
+        )
+    }.trim()
+
+    private const val STATUS_BAR_FRACTION = 0.05
+
+    private val AMOUNT_LINE = Regex(
+        """^([+-]?)(¥|￥|€|\$|£|kr\.?|DKK|CNY|RMB|EUR|USD)?([+-]?)(\d{1,3}(?:[,.]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(元|kr\.?|DKK|CNY|EUR)?$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val SYMBOLS = mapOf(
+        "¥" to "CNY", "￥" to "CNY", "元" to "CNY", "cny" to "CNY", "rmb" to "CNY",
+        "€" to "EUR", "eur" to "EUR", "$" to "USD", "usd" to "USD", "£" to "GBP",
+        "kr" to "DKK", "dkk" to "DKK",
+    )
+    private val FULL_TIME = Regex("""(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?""")
+    private val SHORT_TIME = Regex("""(?<![\d-])(\d{1,2})[-/月](\d{1,2})日?\s+(\d{1,2}):(\d{2})""")
+    private val RELATIVE_TIME = Regex("""(今天|昨天)\s*(\d{1,2}):(\d{2})""")
+
+    private val MERCHANT_LABELS = listOf("商户名称", "商户全称", "收款方", "收款人", "对方账户", "交易对象", "商品说明", "商品", "付款给")
+    private val TIME_LABELS = listOf("支付时间", "付款时间", "交易时间", "创建时间", "转账时间", "到账时间")
+
+    private val INCOME_PAGE = Regex("""收款成功|已收款|已收钱|收入|退款成功|已到账|到账成功""")
+    private val EXPENSE_PAGE = Regex("""支付成功|付款成功|已支付|支出|交易成功""")
+    private val NOT_MERCHANT = Regex(
+        """支付成功|付款成功|交易成功|收款成功|已支付|已收款|账单详情|交易详情|当前状态|完成|返回|更多|^\d|订单|账单分类|备注""",
+    )
+    private val CNY_HINT = Regex("""¥|￥|元|人民币""")
+    private val ALIPAY_HINT = Regex("""支付宝|花呗|余额宝|蚂蚁""")
+    private val WECHAT_HINT = Regex("""微信|零钱通|零钱|财付通""")
+}

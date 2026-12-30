@@ -111,6 +111,10 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:2.3.0")
     implementation("dev.chrisbanes.haze:haze-blur:2.3.0")
 
+    // 截图识别：ML Kit 中文 OCR，模型打包进 APK（不用 Google Play 服务、不联网下载模型）。
+    // 它会带进 Google 的匿名使用统计（datatransport），清单里把相关组件和 ACCESS_NETWORK_STATE 去掉了。
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+
     val room = "2.8.5"
     implementation("androidx.room:room-runtime:$room")
     implementation("androidx.room:room-ktx:$room")
