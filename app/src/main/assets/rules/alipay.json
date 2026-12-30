@@ -3,6 +3,6 @@
   "name": "支付宝",
   "packages": ["com.eg.android.AlipayGphone"],
   "version": 1,
-  "notes": "还没有规则：等 samples/notifications/alipay/ 的真实样本。",
+  "notes": "真机确认支付宝不推付款通知，不写通知规则；支付宝靠截屏 OCR（3A）和账单导入（3B）。万一以后出现付款通知，按样本再补。",
   "patterns": []
 }

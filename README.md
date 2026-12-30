@@ -1,6 +1,6 @@
 # Veksel
 
-个人记账 Android app：读取 Revolut、支付宝、微信、Google Wallet、MobilePay 的付款通知，弹出确认后入账。多币种，数据只存在本机。
+个人记账 Android app：读取 Revolut、微信、Google Wallet 的付款通知和 MobilePay 的收款通知，弹出确认后入账；支付宝不推付款通知，靠截屏识别和账单导入。多币种，数据只存在本机。
 
 开发计划见 [docs/plan.md](docs/plan.md)。
 
@@ -11,7 +11,7 @@
 - 里程碑 2：按天锁定汇率（可离线）、统计、日历、分类管理、净资产
 
 还没做：
-- **剩余来源的解析规则**：`revolut`、`wechat`、`googlewallet` 已有真实样本规则；`alipay`、`mobilepay` 按真实通知样本补充（见下面「怎么加规则」）
+- **剩余来源的解析规则**：`revolut`、`wechat`、`googlewallet` 已有真实样本规则；`mobilepay` 只有收款通知，等收款样本；`alipay` 真机确认不推付款通知，不写通知规则（见下面「怎么加规则」）
 - 截图分享本机离线中文 OCR（里程碑 3A），账单导入、订阅（里程碑 3B），备份恢复（里程碑 4）
 
 ## 权限
