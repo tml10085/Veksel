@@ -1,0 +1,13 @@
+{
+  "packageName": "com.eg.android.AlipayGphone",
+  "title": "交易提醒",
+  "text": "你有一笔0.07元的支出，点此查看详情。",
+  "bigText": null,
+  "expect": {
+    "amount": "0.07",
+    "currency": "CNY",
+    "merchant": null,
+    "direction": "expense"
+  },
+  "note": "收到于 2026-12-30 17:05:52；数字已自动打码（时间日期保留）。这笔是余额宝付款的转账（付款成功页显示「转账成功」，交易方式「余额宝（转出资金付款）」）。通知里没有商户名、没有收款方。"
+}

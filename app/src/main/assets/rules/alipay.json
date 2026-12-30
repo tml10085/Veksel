@@ -2,7 +2,15 @@
   "id": "alipay",
   "name": "支付宝",
   "packages": ["com.eg.android.AlipayGphone"],
-  "version": 1,
-  "notes": "真机确认支付宝不推付款通知，不写通知规则；支付宝靠截屏 OCR（3A）和账单导入（3B）。万一以后出现付款通知，按样本再补。",
-  "patterns": []
+  "version": 2,
+  "notes": "v2：按 samples/notifications/alipay/ 的样本写（1 条：标题「交易提醒」，正文「你有一笔0.07元的支出，点此查看详情。」，没有商户名和收款方）。之前以为支付宝完全不推付款通知；真机上至少余额宝付款的转账会推这条，普通扫码付款推不推还要看样本。收入（「…元的收入」）没有样本，先不写。",
+  "patterns": [
+    {
+      "id": "trade-expense",
+      "direction": "expense",
+      "regex": "^交易提醒\\n你有一笔\\s*(?<amount>[0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*元的支出",
+      "defaultCurrency": "CNY",
+      "decimalSeparator": "DOT"
+    }
+  ]
 }

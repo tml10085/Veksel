@@ -316,6 +316,12 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                 ) { a ->
                     toAccountId = a.id
                 }
+                // 转入账户不能和转出账户相同：同一个账户里挪钱（例如余额宝转到余额）余额不变，不用记
+                Text(
+                    "转给自己同一个账户（例如余额宝转到支付宝余额）余额不变，不用记（待确认的点「忽略」，已经记了的删掉）；想把余额宝分开记，先在账户页加一个「余额宝」账户。转给别人的钱请选「支出」。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (isCrossCurrencyTransfer && toAccount != null) {
                     OutlinedTextField(
                         value = toAmountText,
