@@ -55,6 +55,7 @@ import app.veksel.data.Account
 import app.veksel.data.Category
 import app.veksel.data.TransactionRow
 import app.veksel.data.TxKind
+import app.veksel.data.isFlow
 import app.veksel.vekselApp
 import java.math.RoundingMode
 import java.time.Instant
@@ -128,7 +129,7 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val kw = keyword.trim()
     val filtered = remember(rows, accountId, currency, kw) {
         rows.orEmpty().filter { r ->
-            r.kind != TxKind.TRANSFER &&
+            r.kind.isFlow &&
                 (accountId == 0L || r.accountId == accountId) &&
                 (currency.isEmpty() || r.currency.equals(currency, ignoreCase = true)) &&
                 (kw.isEmpty() || listOfNotNull(r.merchant, r.note, r.categoryName, r.accountName).any { it.contains(kw, ignoreCase = true) })

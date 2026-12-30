@@ -189,6 +189,19 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, onDone: () -> Unit) {
             Text("找不到这条记录（可能已经删除）", Modifier.padding(padding).padding(24.dp))
             return@Scaffold
         }
+        // 余额调整不能当普通交易改：只看、可以删
+        val adj = existing
+        if (adj != null && adj.kind == TxKind.ADJUST) {
+            Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("余额调整", style = MaterialTheme.typography.titleMedium)
+                Text(Fmt.signed(adj.kind, adj.amountMinor, adj.currency), style = MaterialTheme.typography.headlineSmall)
+                Text(Fmt.full(adj.occurredAt) + " · " + (allAccounts.firstOrNull { it.id == adj.accountId }?.name ?: ""),
+                    style = MaterialTheme.typography.bodyMedium)
+                Text("校准账户余额时自动记的差额，不算支出也不算收入。不对的话删掉，再到账户里重新校准。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            return@Scaffold
+        }
         val p = pending
         Column(
             Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),

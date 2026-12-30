@@ -7,8 +7,14 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import app.veksel.core.FallbackExtractor
 
-/** 支出 / 收入 / 转账（含还花呗、还信用卡、跨币种换汇）。金额字段一律是正数，方向看这个。 */
-enum class TxKind { EXPENSE, INCOME, TRANSFER }
+/**
+ * 支出 / 收入 / 转账（含还花呗、还信用卡、跨币种换汇）/ 余额调整。金额字段一律是正数，方向看这个；
+ * 唯一的例外是 [ADJUST]：校准余额时记的差额，金额带正负号（正的加到余额，负的扣掉），不算收支。
+ */
+enum class TxKind { EXPENSE, INCOME, TRANSFER, ADJUST }
+
+/** 算不算收支（统计、月度汇总只看这两种；转账和余额调整都不算） */
+val TxKind.isFlow: Boolean get() = this == TxKind.EXPENSE || this == TxKind.INCOME
 
 /** 交易从哪来 */
 enum class TxOrigin { MANUAL, NOTIFICATION, QUICK_PANEL, SCREENSHOT_OCR, IMPORT, RECURRING }

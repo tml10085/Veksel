@@ -44,8 +44,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.veksel.core.AmountParser
 import app.veksel.core.Money
+import android.widget.Toast
 import app.veksel.data.Account
 import app.veksel.data.Repository
+import app.veksel.data.TxKind
 import app.veksel.vekselApp
 import kotlinx.coroutines.launch
 
@@ -64,6 +66,10 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
     var currencyLocked by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var calibrate by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val balances by remember { repo.accounts.observeBalances() }.collectAsState(initial = emptyList())
+    val balance = balances.firstOrNull { it.accountId == id }?.balanceMinor
 
     LaunchedEffect(id) {
         if (id == 0L) return@LaunchedEffect
@@ -108,6 +114,16 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
                     )
                 }
             }
+            val acc = original
+            if (acc != null && balance != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("现在的余额", style = MaterialTheme.typography.bodyMedium)
+                        Text(Fmt.amount(balance, acc.currency), style = MaterialTheme.typography.titleMedium)
+                    }
+                    TextButton(onClick = { calibrate = true }) { Text("校准余额") }
+                }
+            }
             if (id != 0L) {
                 val cards by remember(id) { repo.observeCardsFor(id) }.collectAsState(initial = emptyList())
                 if (cards.isNotEmpty()) {
@@ -144,6 +160,24 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
         }
     }
 
+    val acc = original
+    if (calibrate && acc != null && balance != null) {
+        CalibrateDialog(
+            currency = acc.currency,
+            current = balance,
+            onDismiss = { calibrate = false },
+            onSave = { actual ->
+                calibrate = false
+                scope.launch {
+                    val diff = repo.adjustBalance(acc.id, actual)
+                    Toast.makeText(context,
+                        if (diff == null) "余额已经对上了" else "已校准：记了一笔余额调整 " + Fmt.signed(TxKind.ADJUST, diff, acc.currency),
+                        Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
+    }
+
     if (confirmRemove) {
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
@@ -158,4 +192,41 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("取消") } },
         )
     }
+}
+
+/** 校准余额：输入银行 app 里看到的真实余额，差额记一笔余额调整 */
+@Composable
+private fun CalibrateDialog(currency: String, current: Long, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    // 允许负数（信用卡、透支）：开头的负号单独处理，后面的照常支持 50-5 这样的算式
+    val actual: Long? = text.trim().let { t ->
+        val negative = t.startsWith("-")
+        val body = t.removePrefix("-").trim()
+        if (body.isEmpty()) null
+        else AmountParser.parse(body)?.let { Money.toMinor(it, currency) }?.let { if (negative) -it else it }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("校准余额") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Veksel 算出来是 ${Fmt.amount(current, currency)}。填上银行 app 里看到的实际余额，差额会记一笔「余额调整」，不算支出或收入，以前的账不动。",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    text, { text = it }, label = { Text("实际余额（$currency）") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = text.isNotBlank() && actual == null,
+                    supportingText = {
+                        when {
+                            text.isBlank() -> {}
+                            actual == null -> Text("金额格式不对")
+                            else -> Text("差额 " + Fmt.signed(TxKind.ADJUST, actual - current, currency))
+                        }
+                    },
+                )
+            }
+        },
+        confirmButton = { TextButton(enabled = actual != null, onClick = { actual?.let(onSave) }) { Text("校准") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }

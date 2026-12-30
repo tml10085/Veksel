@@ -101,7 +101,7 @@ data class Backup(
                     sourceId = o.stringOrNull("sourceId"),
                     ruleVersion = o.intOrNull("ruleVersion"),
                 )
-                if (t.amountMinor < 0 || (t.toAmountMinor ?: 0) < 0) throw BackupFormatException("有一笔交易金额是负数")
+                if ((t.amountMinor < 0 && t.kind != TxKind.ADJUST) || (t.toAmountMinor ?: 0) < 0) throw BackupFormatException("有一笔交易金额是负数")
                 if (t.accountId !in accountIds) throw BackupFormatException("有交易记在一个备份里没有的账户上")
                 if (t.toAccountId != null && t.toAccountId !in accountIds) throw BackupFormatException("有转账的转入账户不在备份里")
                 t

@@ -33,8 +33,9 @@ object Fmt {
             TxKind.EXPENSE -> "-"
             TxKind.INCOME -> "+"
             TxKind.TRANSFER -> ""
+            TxKind.ADJUST -> if (minor < 0) "-" else "+"
         }
-        return prefix + Money.format(minor, currency) + " " + currency
+        return prefix + Money.format(kotlin.math.abs(minor), currency) + " " + currency
     }
 
     fun transferAmount(

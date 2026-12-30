@@ -42,7 +42,7 @@ interface AccountDao {
 
     /**
      * 各账户余额：
-     * - 支出 / 转出扣减 [TransactionEntity.amountMinor]；收入增加 [TransactionEntity.amountMinor]（仅计同币种，跨币种消费等汇率模块折算）；
+     * - 支出 / 转出扣减 [TransactionEntity.amountMinor]；余额调整按自带的正负号加；收入增加 [TransactionEntity.amountMinor]（仅计同币种，跨币种消费等汇率模块折算）；
      * - 作为转账目标账户（[TransactionEntity.toAccountId]）时，增加 [TransactionEntity.toAmountMinor]（同币种未填时取 amountMinor）。
      */
     @Query(
@@ -50,7 +50,7 @@ interface AccountDao {
         SELECT a.id AS accountId,
                a.initialBalanceMinor
                  + COALESCE((
-                     SELECT SUM(CASE WHEN t.kind = 'INCOME' THEN t.amountMinor ELSE -t.amountMinor END)
+                     SELECT SUM(CASE WHEN t.kind IN ('INCOME', 'ADJUST') THEN t.amountMinor ELSE -t.amountMinor END)
                      FROM transactions t
                      WHERE t.accountId = a.id AND t.currency = a.currency
                    ), 0)
@@ -173,11 +173,11 @@ interface TransactionDao {
     )
     fun observeRowsBetween(from: Long, to: Long): Flow<List<TransactionRow>>
 
-    /** 某段时间按类型和币种汇总的支出/收入（不含转账，不折算汇率） */
+    /** 某段时间按类型和币种汇总的支出/收入（不含转账和余额调整，不折算汇率） */
     @Query(
         """
         SELECT kind, currency, SUM(amountMinor) AS totalMinor FROM transactions
-        WHERE occurredAt >= :from AND occurredAt < :to AND kind != 'TRANSFER'
+        WHERE occurredAt >= :from AND occurredAt < :to AND kind IN ('EXPENSE', 'INCOME')
         GROUP BY kind, currency
         """
     )

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -398,6 +399,26 @@ class Repository(
     }
 
     suspend fun deleteTransaction(id: Long) = db.transactions().delete(id)
+
+    /** 账户现在的余额（和账户页显示的同一个算法） */
+    suspend fun balanceOf(accountId: Long): Long =
+        db.accounts().observeBalances().first().firstOrNull { it.accountId == accountId }?.balanceMinor ?: 0L
+
+    /**
+     * 余额校准：把账户余额改成 [actualMinor]。差额记一笔 [TxKind.ADJUST]（金额带正负号），不算支出也不算收入，
+     * 以前的交易都不动。已经对上（差额 0）时什么都不记，返回 null；否则返回差额。
+     */
+    suspend fun adjustBalance(accountId: Long, actualMinor: Long, now: Long = System.currentTimeMillis()): Long? =
+        db.withTransaction {
+            val account = db.accounts().get(accountId) ?: error("账户不存在")
+            val diff = actualMinor - balanceOf(accountId)
+            if (diff == 0L) return@withTransaction null
+            db.transactions().insert(withLockedRate(TransactionEntity(
+                kind = TxKind.ADJUST, amountMinor = diff, currency = account.currency, accountId = accountId,
+                note = "余额调整", occurredAt = now, createdAt = now, origin = TxOrigin.MANUAL,
+            )))
+            diff
+        }
 
     /** 账户有交易后不能再改币种 */
     suspend fun canChangeCurrency(accountId: Long): Boolean =

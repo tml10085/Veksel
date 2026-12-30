@@ -111,12 +111,12 @@ class Exporter(
     }
 
     companion object {
-        /** 2：分类加 icon，加 manualRates；3：加 baseCurrency */
-        const val FORMAT_VERSION = 3
+        /** 2：分类加 icon，加 manualRates；3：加 baseCurrency；4：交易类型可以是 ADJUST（余额调整，金额带正负号） */
+        const val FORMAT_VERSION = 4
 
         val CSV_HEADER = listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源")
 
-        private val KIND_LABELS = mapOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入", TxKind.TRANSFER to "转账")
+        private val KIND_LABELS = mapOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入", TxKind.TRANSFER to "转账", TxKind.ADJUST to "余额调整")
         private val ORIGIN_LABELS = mapOf(
             TxOrigin.MANUAL to "手动", TxOrigin.NOTIFICATION to "通知", TxOrigin.QUICK_PANEL to "速记",
             TxOrigin.SCREENSHOT_OCR to "截图", TxOrigin.IMPORT to "导入", TxOrigin.RECURRING to "周期",

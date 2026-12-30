@@ -334,16 +334,19 @@ fun SectionHeader(title: String, trailing: String? = null) {
 
 /** 带正负号的金额数字（不带币种）："-48.00" / "+3,000.00" / "500.00" */
 fun signedNumber(kind: TxKind, minor: Long, currency: String): String = when (kind) {
-    TxKind.EXPENSE -> "-"
-    TxKind.INCOME -> "+"
-    TxKind.TRANSFER -> ""
-} + Money.format(minor, currency)
+    TxKind.EXPENSE -> "-" + Money.format(minor, currency)
+    TxKind.INCOME -> "+" + Money.format(minor, currency)
+    TxKind.TRANSFER -> Money.format(minor, currency)
+    // 余额调整的金额自带正负号
+    TxKind.ADJUST -> (if (minor < 0) "-" else "+") + Money.format(kotlin.math.abs(minor), currency)
+}
 
 @Composable
 fun amountColor(kind: TxKind): Color = when (kind) {
     TxKind.EXPENSE -> V.colors.expense
     TxKind.INCOME -> V.colors.income
     TxKind.TRANSFER -> V.colors.transfer
+    TxKind.ADJUST -> V.colors.muted
 }
 
 /**
@@ -427,6 +430,7 @@ private val catLooks: Map<String, CatLook> = mapOf(
 
 private fun lookFor(kind: TxKind, categoryName: String?): CatLook = when {
     kind == TxKind.TRANSFER -> CatLook("🔄", Transport)
+    kind == TxKind.ADJUST -> CatLook("⚖️", Other)
     categoryName != null && catLooks.containsKey(categoryName) -> catLooks.getValue(categoryName)
     kind == TxKind.INCOME -> CatLook("💰", Housing)
     else -> CatLook("💳", Other)

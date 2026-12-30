@@ -48,6 +48,7 @@ import app.veksel.core.Money
 import app.veksel.data.KindTotal
 import app.veksel.data.TransactionRow
 import app.veksel.data.TxKind
+import app.veksel.data.isFlow
 import app.veksel.data.TxOrigin
 import app.veksel.vekselApp
 import java.time.Instant
@@ -188,7 +189,7 @@ internal fun daySubtotal(items: List<TransactionRow>, base: String, converted: B
         val sign = when (r.kind) {
             TxKind.EXPENSE -> -1
             TxKind.INCOME -> 1
-            TxKind.TRANSFER -> continue
+            TxKind.TRANSFER, TxKind.ADJUST -> continue
         }
         val inBase = if (converted) Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base) else null
         val key = if (inBase != null) base else r.currency
@@ -234,7 +235,7 @@ private fun summaryOf(rows: List<TransactionRow>?, totals: List<KindTotal>, base
     var income = 0L
     var missing = 0
     for (r in rows) {
-        if (r.kind == TxKind.TRANSFER) continue
+        if (!r.kind.isFlow) continue
         val v = Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base)
         when {
             v == null -> missing++
@@ -531,6 +532,7 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
         TxKind.TRANSFER -> r.merchant ?: transferRoute!!
         TxKind.EXPENSE -> r.merchant ?: r.categoryName ?: "支出"
         TxKind.INCOME -> r.merchant ?: r.categoryName ?: "收入"
+        TxKind.ADJUST -> "余额调整"
     }
     val originTag = when (r.origin) {
         TxOrigin.SCREENSHOT_OCR -> "截图"
@@ -539,7 +541,7 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
         else -> null
     }
     val where = if (r.kind == TxKind.TRANSFER) transferRoute.takeIf { r.merchant != null } else r.accountName
-    val category = r.categoryName.takeIf { r.kind != TxKind.TRANSFER && r.merchant != null }
+    val category = r.categoryName.takeIf { r.kind.isFlow && r.merchant != null }
     // MD：分类 · 账户 · 备注（时间在金额下面）；HyperOS：时间 · 账户 · 备注
     val sub = if (hyper) listOfNotNull(Fmt.time(r.occurredAt), where, r.note, originTag)
     else listOfNotNull(category, where, r.note, originTag)
@@ -576,7 +578,7 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
         Column(horizontalAlignment = Alignment.End) {
             AmountText(number, currency, amountColor(r.kind), if (hyper) 15.sp else 14.sp)
             // 外币：折算模式下小字显示折合主币种多少
-            val approx = if (converted && r.kind != TxKind.TRANSFER && !r.currency.equals(base, ignoreCase = true)) {
+            val approx = if (converted && r.kind.isFlow && !r.currency.equals(base, ignoreCase = true)) {
                 Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base)?.let { "≈ " + Money.format(it, base) }
             } else null
             val small = transferTo ?: if (hyper) approx else listOfNotNull(approx, Fmt.time(r.occurredAt)).joinToString(" · ")
