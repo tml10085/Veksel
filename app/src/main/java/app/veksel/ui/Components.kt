@@ -401,7 +401,7 @@ private val Housing = CatHue(Color(0xFFA8682A), Color(0xFF975E26))
 private val Fun = CatHue(Color(0xFF9B3F8F), Color(0xFF9B3F8F))
 private val Health = CatHue(Color(0xFF00B894), Color(0xFF00B894))
 private val Subs = CatHue(Color(0xFF2B4A9E), Color(0xFF4B65AD))
-private val Money = CatHue(Color(0xFF008A17), Color(0xFF008A17))
+private val MoneyHue = CatHue(Color(0xFF008A17), Color(0xFF008A17))
 private val Other = CatHue(Color(0xFF8A8F98), Color(0xFF8A8F98))
 
 /** 按分类名对应默认线条图标（[CategoryGlyphs]）和色调；用户在分类管理里自选的图标（Category.icon）优先 */
@@ -420,18 +420,18 @@ private val catLooks: Map<String, CatLook> = mapOf(
     "AI 服务" to CatLook("robot", Subs), "影音会员" to CatLook("tv", Subs), "软件云服务" to CatLook("cloud", Subs),
     "新闻阅读" to CatLook("news", Subs), "教育" to CatLook("cap", Subs), "课程" to CatLook("cap", Subs),
     "书籍" to CatLook("book", Subs), "人情" to CatLook("gift", Fun), "礼物" to CatLook("gift", Fun),
-    "红包" to CatLook("envelope", Fun), "请客" to CatLook("cheers", Fun), "金融" to CatLook("bank", Money),
-    "手续费" to CatLook("receipt", Money), "利息" to CatLook("trend", Money), "税费" to CatLook("percent", Money),
-    "其他" to CatLook("box", Other), "工资" to CatLook("briefcase", Money), "奖金" to CatLook("star", Money),
-    "退款" to CatLook("undo", Money), "报销" to CatLook("receipt", Money), "转账收入" to CatLook("transfer", Money),
-    "利息理财" to CatLook("trend", Money), "二手转卖" to CatLook("recycle", Money), "其他收入" to CatLook("coins", Money),
+    "红包" to CatLook("envelope", Fun), "请客" to CatLook("cheers", Fun), "金融" to CatLook("bank", MoneyHue),
+    "手续费" to CatLook("receipt", MoneyHue), "利息" to CatLook("trend", MoneyHue), "税费" to CatLook("percent", MoneyHue),
+    "其他" to CatLook("box", Other), "工资" to CatLook("briefcase", MoneyHue), "奖金" to CatLook("star", MoneyHue),
+    "退款" to CatLook("undo", MoneyHue), "报销" to CatLook("receipt", MoneyHue), "转账收入" to CatLook("transfer", MoneyHue),
+    "利息理财" to CatLook("trend", MoneyHue), "二手转卖" to CatLook("recycle", MoneyHue), "其他收入" to CatLook("coins", MoneyHue),
 )
 
 private fun lookFor(kind: TxKind, categoryName: String?): CatLook = when {
     kind == TxKind.TRANSFER -> CatLook("transfer", Transport)
     kind == TxKind.ADJUST -> CatLook("scale", Other)
     categoryName != null && catLooks.containsKey(categoryName) -> catLooks.getValue(categoryName)
-    kind == TxKind.INCOME -> CatLook("coins", Money)
+    kind == TxKind.INCOME -> CatLook("coins", MoneyHue)
     else -> CatLook("card", Other)
 }
 
