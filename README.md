@@ -2,7 +2,7 @@
 
 个人记账 Android app：读取 Revolut、微信、Google Wallet 的付款通知和 MobilePay 的收款通知，弹出确认后入账；支付宝不推付款通知，靠截屏识别和账单导入。多币种，数据只存在本机。
 
-开发计划见 [docs/plan.md](docs/plan.md)。
+开发计划见 [docs/plan-2.0.md](docs/plan-2.0.md)（当前路线）和 [docs/plan.md](docs/plan.md)（各里程碑的技术设计）。
 
 ## 当前进度（正式版 1.1.0）
 
