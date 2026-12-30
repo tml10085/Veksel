@@ -33,6 +33,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -187,9 +188,11 @@ private fun RecordButton(modifier: Modifier, onClick: () -> Unit) {
         }
     } else {
         val shape = RoundedCornerShape(18.dp)
+        // 主色是墨黑（深色模式是浅灰白）：阴影一律用黑色，深色模式里浅色阴影会像一圈光晕
+        val shadow = Color.Black.copy(alpha = if (c.dark) 0.5f else 0.25f)
         Row(
             modifier
-                .shadow(10.dp, shape, ambientColor = c.primary.copy(alpha = 0.3f), spotColor = c.primary.copy(alpha = 0.3f))
+                .shadow(10.dp, shape, ambientColor = shadow, spotColor = shadow)
                 .clip(shape).background(c.primary).clickable(onClick = onClick)
                 .padding(start = 14.dp, end = 18.dp, top = 13.dp, bottom = 13.dp),
             verticalAlignment = Alignment.CenterVertically,

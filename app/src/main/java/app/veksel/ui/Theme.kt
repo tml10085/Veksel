@@ -65,30 +65,31 @@ data class VColors(
     val primarySoft: Color get() = primary.copy(alpha = if (dark) 0.18f else 0.10f)
 }
 
+// MD：暖灰白底 + 墨黑主色。颜色只留给数据（分类图标、图表、收入绿），界面本身是黑白灰
 private val MdLight = VColors(
     dark = false,
-    bg = Color(0xFFF4F6F4), card = Color.White,
-    primary = Color(0xFF1F6E5A), onPrimary = Color.White,
-    text = Color(0xFF17201C), muted = Color(0xFF5F6B66), faint = Color(0xFF8A9590),
-    divider = Color(0xFFEEF1EF),
-    // 收入绿偏黄一点，和主色（墨绿）分开
-    expense = Color(0xFFC2412D), income = Color(0xFF2F9E44), transfer = Color(0xFF1D64B8),
-    warnBg = Color(0xFFFFF3DC), warnText = Color(0xFF6B4A00), warnDot = Color(0xFFE7A21B),
-    navBg = Color(0xFFFAFCFA).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.9f),
-    navShadow = Color(0xFF173228).copy(alpha = 0.10f),
+    bg = Color(0xFFF8F8F6), card = Color.White,
+    primary = Color(0xFF141614), onPrimary = Color.White,
+    text = Color(0xFF141614), muted = Color(0xFF6B706C), faint = Color(0xFFA0A4A1),
+    divider = Color(0xFFECEDEA),
+    expense = Color(0xFFC2412D), income = Color(0xFF2E7D4F), transfer = Color(0xFF1D64B8),
+    warnBg = Color.White, warnText = Color(0xFF141614), warnDot = Color(0xFFE7A21B),
+    navBg = Color(0xFFFBFBFA).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.9f),
+    navShadow = Color(0xFF141614).copy(alpha = 0.10f),
 )
 
+// 深色反过来：近黑底，主色是浅灰白，上面的字是墨黑
 private val MdDark = VColors(
     dark = true,
-    bg = Color(0xFF0C110F), card = Color(0xFF171E1B),
-    primary = Color(0xFF8BD5BE), onPrimary = Color(0xFF00382C),
-    text = Color(0xFFE3EAE6), muted = Color(0xFFA9B5AF), faint = Color(0xFF7F8B85),
-    divider = Color(0xFF26302C),
-    expense = Color(0xFFFF8A75), income = Color(0xFF9BDB6E), transfer = Color(0xFF8AB8FF),
-    warnBg = Color(0xFF3A2E12), warnText = Color(0xFFF3D28A), warnDot = Color(0xFFE7A21B),
-    navBg = Color(0xFF171E1B).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
+    bg = Color(0xFF0E0F0E), card = Color(0xFF181A19),
+    primary = Color(0xFFECEDEB), onPrimary = Color(0xFF141614),
+    text = Color(0xFFECEDEB), muted = Color(0xFF9A9F9B), faint = Color(0xFF6E736F),
+    divider = Color(0xFF242725),
+    expense = Color(0xFFFF8A75), income = Color(0xFF7CCB8F), transfer = Color(0xFF8AB8FF),
+    warnBg = Color(0xFF181A19), warnText = Color(0xFFECEDEB), warnDot = Color(0xFFE7A21B),
+    navBg = Color(0xFF181A19).copy(alpha = 0.90f), navStroke = Color.White.copy(alpha = 0.08f),
     navShadow = Color.Transparent,
-    raised = Color(0xFF212A26), stroke = Color.White.copy(alpha = 0.07f),
+    raised = Color(0xFF222524), stroke = Color.White.copy(alpha = 0.07f),
 )
 
 // 冷白瓷底 + 钴蓝：底色比卡片暗一档、略偏蓝，白卡片靠亮度差浮起来；文字是深海军蓝而不是纯黑

@@ -441,7 +441,7 @@ fun categoryHue(kind: TxKind, categoryName: String?): Color =
     lookFor(kind, categoryName).hue.let { if (V.colors.dark) it.dark else it.light }
 
 /**
- * 分类图标：线条图标，颜色和左边色条同一个色调。MD 彩色淡底圆角方块，HyperOS 彩色淡底圆形。
+ * 分类图标：线条图标，颜色和左边色条同一个色调，彩色淡底圆形。
  * [neutral]：中性浅灰底的圆角方块（HyperOS 流水用）。
  * [icon]：用户自选的图标，「@名字」是线条图标；以前选的 emoji 照样显示。
  */
@@ -452,7 +452,7 @@ fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp, icon: St
     val glyph = CategoryGlyphs.get(CategoryGlyphs.keyOf(custom) ?: look.glyph)
     val c = V.colors
     val tint = if (c.dark) look.hue.dark else look.hue.light
-    val shape = if (V.hyper && !neutral) CircleShape else RoundedCornerShape(size / 3)
+    val shape = if (neutral) RoundedCornerShape(size / 3) else CircleShape
     val bg = if (neutral) c.text.copy(alpha = if (c.dark) 0.10f else 0.05f) else tint.copy(alpha = if (c.dark) 0.22f else 0.14f)
     Box(
         Modifier.size(size).clip(shape).background(bg),

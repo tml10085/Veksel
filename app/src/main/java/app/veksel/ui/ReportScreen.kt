@@ -253,7 +253,7 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                         Text("没有记录", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = c.muted, fontSize = 13.sp)
                     } else VCard {
                         detail.forEachIndexed { i, r ->
-                            if (i > 0) VRowDivider(TX_DIVIDER_INSET)
+                            if (i > 0) TxDivider()
                             TransactionItem(r, base, converted = true) { onOpen(r.id) }
                         }
                     }
@@ -279,7 +279,7 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                         Text("这天没有记录", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = c.muted, fontSize = 13.sp)
                     } else VCard {
                         dayRows.forEachIndexed { i, r ->
-                            if (i > 0) VRowDivider(TX_DIVIDER_INSET)
+                            if (i > 0) TxDivider()
                             TransactionItem(r, base, converted = true) { onOpen(r.id) }
                         }
                     }
