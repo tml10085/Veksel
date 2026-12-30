@@ -107,11 +107,11 @@ class AutoBackup(
         private const val MIME = "application/json"
         private const val DAY = 24 * 60 * 60_000L
 
-        /** 提前 2 小时也算到期：定时任务每 6 小时左右跑一次，免得每天的备份越拖越晚 */
+        /** 从没备份过（lastAt = 0）总是到期；提前 2 小时也算到期：定时任务每 6 小时左右跑一次，免得每天的备份越拖越晚 */
         private const val SLACK = 2 * 60 * 60_000L
 
         fun isDue(lastAt: Long, interval: BackupInterval, now: Long): Boolean =
-            interval != BackupInterval.OFF && now - lastAt >= interval.days * DAY - SLACK
+            interval != BackupInterval.OFF && (lastAt <= 0L || now - lastAt >= interval.days * DAY - SLACK)
 
         fun fileName(now: Long, encrypted: Boolean, zone: ZoneId = ZoneId.systemDefault()): String =
             PREFIX + DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(zone).format(Instant.ofEpochMilli(now)) +
