@@ -52,6 +52,7 @@ class Exporter(
                 .put("occurredAt", t.occurredAt).put("createdAt", t.createdAt).put("origin", t.origin.name)
                 .putOpt("sourceId", t.sourceId).putOpt("ruleVersion", t.ruleVersion)
                 .putOpt("offsetOfId", t.offsetOfId).putOpt("offsetMinor", t.offsetMinor)
+                .putOpt("accountAmountMinor", t.accountAmountMinor)
         })
         root.put("merchantMemories", db.merchantMemories().all().toJsonArray { m ->
             JSONObject()
@@ -105,6 +106,8 @@ class Exporter(
                     "冲减 " + dateFmt.format(Instant.ofEpochMilli(e.occurredAt)) + " " + (e.merchant ?: categoryPath(e.categoryId)).trim() +
                         " " + plain(t.offsetMinor ?: t.amountMinor, e.currency) + " " + e.currency
                 }.orEmpty(),
+                // 外币消费 / 收入：账户实际扣了（入账）多少，按账户币种
+                t.accountAmountMinor?.let { m -> accounts[t.accountId]?.let { plain(m, it.currency) } }.orEmpty(),
             ))
         }
         sb.toString()
@@ -121,11 +124,11 @@ class Exporter(
     companion object {
         /**
          * 2：分类加 icon，加 manualRates；3：加 baseCurrency；4：交易类型可以是 ADJUST（余额调整，金额带正负号）；
-         * 5：交易加 offsetOfId / offsetMinor（冲减）
+         * 5：交易加 offsetOfId / offsetMinor（冲减）；6：交易加 accountAmountMinor（外币消费时账户实际扣款）
          */
-        const val FORMAT_VERSION = 5
+        const val FORMAT_VERSION = 6
 
-        val CSV_HEADER = listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源", "冲减")
+        val CSV_HEADER = listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源", "冲减", "账户实际扣款/入账")
 
         private val KIND_LABELS = mapOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入", TxKind.TRANSFER to "转账", TxKind.ADJUST to "余额调整")
         private val ORIGIN_LABELS = mapOf(

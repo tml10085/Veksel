@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CardAccount::class,
         ExchangeRate::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -192,6 +192,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5 → v6（只做加法）：transactions 加 accountAmountMinor（外币支出 / 收入时账户实际扣款或入账，按账户币种）。
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `accountAmountMinor` INTEGER")
+            }
+        }
+
         private fun rekeyMerchantMemories(db: SupportSQLiteDatabase) {
             val rows = mutableListOf<MerchantMemory>()
             db.query("SELECT `id`, `merchantKey`, `sourceId`, `categoryId`, `accountId`, `hitCount`, `updatedAt` FROM `merchant_memories`").use { c ->
@@ -220,7 +229,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun open(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "veksel.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

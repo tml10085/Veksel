@@ -42,7 +42,8 @@ interface AccountDao {
 
     /**
      * 各账户余额：
-     * - 支出 / 转出扣减 [TransactionEntity.amountMinor]；余额调整按自带的正负号加；收入增加 [TransactionEntity.amountMinor]（仅计同币种，跨币种消费等汇率模块折算）；
+     * - 支出 / 转出扣减 [TransactionEntity.amountMinor]；余额调整按自带的正负号加；收入增加 [TransactionEntity.amountMinor]；
+     *   外币支出 / 收入按 [TransactionEntity.accountAmountMinor]（账户实际扣款 / 入账）算，没填的不算进余额，计入 otherCurrencyCount；
      * - 作为转账目标账户（[TransactionEntity.toAccountId]）时，增加 [TransactionEntity.toAmountMinor]（同币种未填时取 amountMinor）。
      */
     @Query(
@@ -50,9 +51,11 @@ interface AccountDao {
         SELECT a.id AS accountId,
                a.initialBalanceMinor
                  + COALESCE((
-                     SELECT SUM(CASE WHEN t.kind IN ('INCOME', 'ADJUST') THEN t.amountMinor ELSE -t.amountMinor END)
+                     SELECT SUM(CASE WHEN t.kind IN ('INCOME', 'ADJUST') THEN 1 ELSE -1 END
+                                * (CASE WHEN t.currency = a.currency THEN t.amountMinor ELSE t.accountAmountMinor END))
                      FROM transactions t
-                     WHERE t.accountId = a.id AND t.currency = a.currency
+                     WHERE t.accountId = a.id
+                       AND (t.currency = a.currency OR (t.kind IN ('EXPENSE', 'INCOME') AND t.accountAmountMinor IS NOT NULL))
                    ), 0)
                  + COALESCE((
                      SELECT SUM(COALESCE(t.toAmountMinor, t.amountMinor))
@@ -60,7 +63,8 @@ interface AccountDao {
                      WHERE t.kind = 'TRANSFER' AND t.toAccountId = a.id
                        AND (t.toAmountMinor IS NOT NULL OR t.currency = a.currency)
                    ), 0) AS balanceMinor,
-               (SELECT COUNT(*) FROM transactions t2 WHERE t2.accountId = a.id AND t2.currency != a.currency) AS otherCurrencyCount
+               (SELECT COUNT(*) FROM transactions t2 WHERE t2.accountId = a.id AND t2.currency != a.currency
+                  AND NOT (t2.kind IN ('EXPENSE', 'INCOME') AND t2.accountAmountMinor IS NOT NULL)) AS otherCurrencyCount
         FROM accounts a
         """
     )
@@ -68,6 +72,8 @@ interface AccountDao {
 }
 
 data class KindTotal(val kind: TxKind, val currency: String, val totalMinor: Long)
+
+data class FxLegCurrencies(val occurredAt: Long, val currency: String, val otherCurrency: String)
 
 data class AccountBalance(val accountId: Long, val balanceMinor: Long, val otherCurrencyCount: Int)
 
@@ -142,6 +148,7 @@ interface TransactionDao {
         """
         SELECT t.id, t.kind, t.amountMinor, t.currency,
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.accountAmountMinor, a.currency AS accountCurrency,
                t.merchant, t.note, t.occurredAt, t.origin,
                a.name AS accountName, c.name AS categoryName,
                t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
@@ -164,6 +171,7 @@ interface TransactionDao {
         """
         SELECT t.id, t.kind, t.amountMinor, t.currency,
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.accountAmountMinor, a.currency AS accountCurrency,
                t.merchant, t.note, t.occurredAt, t.origin,
                a.name AS accountName, c.name AS categoryName,
                t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
@@ -201,6 +209,7 @@ interface TransactionDao {
         """
         SELECT t.id, t.kind, t.amountMinor, t.currency,
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.accountAmountMinor, a.currency AS accountCurrency,
                t.merchant, t.note, t.occurredAt, t.origin,
                a.name AS accountName, c.name AS categoryName,
                t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
@@ -222,6 +231,7 @@ interface TransactionDao {
         """
         SELECT t.id, t.kind, t.amountMinor, t.currency,
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.accountAmountMinor, a.currency AS accountCurrency,
                t.merchant, t.note, t.occurredAt, t.origin,
                a.name AS accountName, c.name AS categoryName,
                t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
@@ -241,6 +251,7 @@ interface TransactionDao {
         """
         SELECT t.id, t.kind, t.amountMinor, t.currency,
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.accountAmountMinor, a.currency AS accountCurrency,
                t.merchant, t.note, t.occurredAt, t.origin,
                a.name AS accountName, c.name AS categoryName,
                t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
@@ -265,6 +276,20 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET offsetOfId = :target, offsetMinor = :minor WHERE id = :id")
     suspend fun setOffset(id: Long, target: Long?, minor: Long?)
+
+    /** 涉及换汇的交易用到的两种币种和时间（取汇率时补上这些天的中间价，算换汇成本要用） */
+    @Query(
+        """
+        SELECT t.occurredAt AS occurredAt, t.currency AS currency,
+               CASE WHEN t.kind = 'TRANSFER' THEN a2.currency ELSE a.currency END AS otherCurrency
+        FROM transactions t
+        JOIN accounts a ON a.id = t.accountId
+        LEFT JOIN accounts a2 ON a2.id = t.toAccountId
+        WHERE (t.kind = 'TRANSFER' AND t.toAmountMinor IS NOT NULL AND a2.currency != t.currency)
+           OR (t.kind IN ('EXPENSE', 'INCOME') AND t.accountAmountMinor IS NOT NULL AND a.currency != t.currency)
+        """
+    )
+    suspend fun fxLegCurrencies(): List<FxLegCurrencies>
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun get(id: Long): TransactionEntity?

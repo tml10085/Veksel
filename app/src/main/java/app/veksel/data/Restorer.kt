@@ -102,6 +102,7 @@ data class Backup(
                     ruleVersion = o.intOrNull("ruleVersion"),
                     offsetOfId = o.longOrNull("offsetOfId"),
                     offsetMinor = o.longOrNull("offsetMinor"),
+                    accountAmountMinor = o.longOrNull("accountAmountMinor")?.takeIf { it > 0 },
                 )
                 if ((t.amountMinor < 0 && t.kind != TxKind.ADJUST) || (t.toAmountMinor ?: 0) < 0) throw BackupFormatException("有一笔交易金额是负数")
                 if (t.accountId !in accountIds) throw BackupFormatException("有交易记在一个备份里没有的账户上")

@@ -248,7 +248,7 @@ class RepositoryTest {
         }
 
         val migrated = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
         try {
@@ -268,6 +268,8 @@ class RepositoryTest {
             // v5：冲减字段是空的
             assertNull(tx.offsetOfId)
             assertNull(tx.offsetMinor)
+            // v6：账户实际扣款是空的
+            assertNull(tx.accountAmountMinor)
         } finally {
             migrated.close()
             dbFile.delete()

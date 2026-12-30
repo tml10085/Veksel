@@ -5,6 +5,9 @@ import app.veksel.core.Direction
 import app.veksel.core.Duplicates
 import app.veksel.core.FallbackExtractor
 import app.veksel.core.Fx
+import app.veksel.core.FxCost
+import app.veksel.core.FxCostResult
+import app.veksel.core.FxLeg
 import app.veksel.core.FxRate
 import app.veksel.core.MerchantMemoryKey
 import app.veksel.core.Money
@@ -34,6 +37,12 @@ data class MerchantSuggestion(
 
 /** 一次汇率同步的结果：取到几条汇率、补锁了几笔交易 */
 data class FxSyncResult(val fetched: Int, val locked: Int, val error: String? = null)
+
+/** 一笔换汇和它的成本；[costBase] / [paidBase] 是折成主币种的成本和付出金额（没有汇率是 null） */
+data class FxCostItem(val row: TransactionRow, val leg: FxLeg, val result: FxCostResult, val costBase: Long?, val paidBase: Long?)
+
+/** 一段时间里的换汇成本：[items] 新的在前；[missingRate] 是查不到中间价、没算进去的笔数 */
+data class FxCostSummary(val items: List<FxCostItem>, val missingRate: Int)
 
 class Repository(
     private val db: AppDatabase,
@@ -347,7 +356,7 @@ class Repository(
         if (p.card != null && normalized.kind != TxKind.TRANSFER) {
             db.cardAccounts().upsert(CardAccount(sourceId = p.sourceId, card = p.card, accountId = normalized.accountId))
         }
-        if (normalized.baseCurrency == null) requestRateSync()
+        if (normalized.baseCurrency == null || normalized.kind == TxKind.TRANSFER || normalized.accountAmountMinor != null) requestRateSync()
         id
     }
 
@@ -381,10 +390,16 @@ class Repository(
             normalized.id
         }
         recordMerchantMemory(normalized, isNew = t.id == 0L)
-        if (normalized.baseCurrency == null) requestRateSync()
+        // 没锁上汇率，或者涉及换汇（算换汇成本要两种币种当天的中间价）：去补汇率
+        if (normalized.baseCurrency == null || normalized.kind == TxKind.TRANSFER || normalized.accountAmountMinor != null) requestRateSync()
         id
     }
 
+    /**
+     * 转账字段和「账户实际扣款 / 入账」：
+     * - 转账：要有不同的转入账户；跨币种要填转入金额，同币种用转出金额；不用 accountAmountMinor；
+     * - 支出 / 收入：清掉转账字段；只有交易币种和账户币种不同时才留 accountAmountMinor（必须是正数）。
+     */
     private suspend fun normalizeTransferFields(t: TransactionEntity): TransactionEntity {
         return if (t.kind == TxKind.TRANSFER) {
             require(t.toAccountId != null && t.toAccountId != t.accountId) { "转账必须选择不同的转入账户" }
@@ -396,9 +411,13 @@ class Repository(
                 }
                 t.amountMinor
             }
-            t.copy(categoryId = null, toAmountMinor = toAmount)
+            t.copy(categoryId = null, toAmountMinor = toAmount, accountAmountMinor = null)
         } else {
-            t.copy(toAccountId = null, toAmountMinor = null)
+            val accountCurrency = db.accounts().get(t.accountId)?.currency
+            val keep = t.accountAmountMinor != null && (t.kind == TxKind.EXPENSE || t.kind == TxKind.INCOME) &&
+                accountCurrency != null && !accountCurrency.equals(t.currency, ignoreCase = true)
+            if (keep) require(t.accountAmountMinor!! > 0) { "账户实际扣款 / 入账金额必须大于 0" }
+            t.copy(toAccountId = null, toAmountMinor = null, accountAmountMinor = if (keep) t.accountAmountMinor else null)
         }
     }
 
@@ -533,6 +552,42 @@ class Repository(
         return RateBook(db.exchangeRates().around(day.minusDays(pad).toString(), day.plusDays(pad).toString()).mapNotNull { it.toFx() })
     }
 
+    // ---------- 换汇成本 ----------
+
+    /** 一笔换汇当天的成本（编辑页边填边显示用）；查不到中间价返回 null */
+    suspend fun fxCostOf(leg: FxLeg, at: Long): FxCostResult? {
+        val day = dayOf(at)
+        return FxCost.compute(leg, rateBookAround(day).rate(leg.paidCurrency, leg.gotCurrency, day))
+    }
+
+    /** [rows] 里涉及换汇的交易（跨币种转账、填了账户实际扣款的外币消费 / 收入）和各自的成本，按当天中间价算 */
+    suspend fun fxCosts(rows: List<TransactionRow>): FxCostSummary {
+        val legs = rows.mapNotNull { r -> r.fxLeg()?.let { r to it } }
+        if (legs.isEmpty()) return FxCostSummary(emptyList(), 0)
+        val base = settings.baseCurrency
+        val days = legs.map { dayOf(it.first.occurredAt) }
+        val pad = RateBook.LOOKBACK_DAYS + 1
+        val book = RateBook(
+            db.exchangeRates().around(days.min().minusDays(pad).toString(), days.max().plusDays(pad).toString()).mapNotNull { it.toFx() },
+        )
+        var missing = 0
+        val items = legs.mapNotNull { (r, leg) ->
+            val day = dayOf(r.occurredAt)
+            val res = FxCost.compute(leg, book.rate(leg.paidCurrency, leg.gotCurrency, day))
+            if (res == null) {
+                missing++
+                return@mapNotNull null
+            }
+            val toBase = book.rate(leg.paidCurrency, base, day)
+            FxCostItem(
+                row = r, leg = leg, result = res,
+                costBase = toBase?.let { Fx.convertMinor(res.costMinor, leg.paidCurrency, it, base) },
+                paidBase = toBase?.let { Fx.convertMinor(leg.paidMinor, leg.paidCurrency, it, base) },
+            )
+        }.sortedByDescending { it.row.occurredAt }
+        return FxCostSummary(items, missing)
+    }
+
     /** 这一天 1 [currency] 折合多少主币种（界面上显示参考汇率用）；查不到返回 null */
     suspend fun rateFor(currency: String, day: LocalDate): BigDecimal? =
         rateBookAround(day).rate(currency, settings.baseCurrency, day)
@@ -659,6 +714,13 @@ class Repository(
             .filter { it.currency.uppercase() in Fx.ECB_CURRENCIES }
             .filter { book.rate(it.currency, base, dayOf(it.occurredAt)) == null }
             .map { t -> dayOf(t.occurredAt).let { if (it.isAfter(today)) today else it } }
+            .plus(
+                // 换汇成本要两种币种当天的中间价：跨币种转账、外币消费的那几天也要有
+                db.transactions().fxLegCurrencies()
+                    .filter { it.currency.uppercase() in Fx.ECB_CURRENCIES && it.otherCurrency.uppercase() in Fx.ECB_CURRENCIES }
+                    .filter { book.rate(it.currency, it.otherCurrency, dayOf(it.occurredAt)) == null }
+                    .map { t -> dayOf(t.occurredAt).let { if (it.isAfter(today)) today else it } },
+            )
         val stale = symbols.any { c -> book.latestFetchedDate(c)?.isBefore(today.minusDays(STALE_DAYS)) ?: true }
         if (missingDays.isEmpty() && !stale) return null
         val from = (missingDays.minByOrNull { it.toEpochDay() } ?: today).minusDays(RateBook.LOOKBACK_DAYS)

@@ -53,6 +53,7 @@ import app.veksel.core.Fx
 import app.veksel.core.Money
 import app.veksel.data.Account
 import app.veksel.data.Category
+import app.veksel.data.FxCostSummary
 import app.veksel.data.TransactionRow
 import app.veksel.data.TxKind
 import app.veksel.data.inStats
@@ -140,6 +141,12 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
         filtered.map { Conv(it, Fx.toBase(it.statMinor ?: 0L, it.currency, it.rateToBase, it.baseCurrency, base)) }
     }
     val catById = remember(categories) { categories.associateBy { it.id } }
+    // 换汇成本：转账也要算，所以用没按统计口径筛过的流水；只跟账户筛选（转出或转入是这个账户都算）
+    val fxRows = remember(rows, accountId) {
+        rows.orEmpty().filter { accountId == 0L || it.accountId == accountId || it.toAccountId == accountId }
+    }
+    var fxSummary by remember { mutableStateOf<FxCostSummary?>(null) }
+    LaunchedEffect(fxRows, base) { fxSummary = repo.fxCosts(fxRows) }
     val currencies = remember(rows, accounts) {
         (rows.orEmpty().map { it.currency.uppercase() } + accounts.map { it.currency.uppercase() }).distinct().sorted()
     }
@@ -250,6 +257,11 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                             TransactionItem(r, base, converted = true) { onOpen(r.id) }
                         }
                     }
+                }
+            }
+            fxSummary?.takeIf { it.items.isNotEmpty() || it.missingRate > 0 }?.let { fx ->
+                item(key = "fx") {
+                    FxCostPanel(fx, base, if (yearMode) "${month.year} 年" else "${month.monthValue} 月", onOpen)
                 }
             }
         } else {

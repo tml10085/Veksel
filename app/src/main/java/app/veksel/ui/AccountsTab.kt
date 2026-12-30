@@ -110,7 +110,7 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
                                     }
                                 }
                                 if ((b?.otherCurrencyCount ?: 0) > 0) {
-                                    Text("另有 ${b!!.otherCurrencyCount} 笔外币交易没计入余额（余额只算账户币种的）",
+                                    Text("另有 ${b!!.otherCurrencyCount} 笔外币交易没计入余额：在那笔交易里填「账户实际扣款 / 入账」就会算进来",
                                         color = c.faint, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }

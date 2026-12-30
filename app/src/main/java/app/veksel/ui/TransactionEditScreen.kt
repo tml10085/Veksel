@@ -54,6 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.veksel.core.AmountExpr
+import app.veksel.core.FxCost
+import app.veksel.core.FxCostResult
+import app.veksel.core.FxLeg
 import app.veksel.core.Money
 import app.veksel.data.Account
 import app.veksel.data.Category
@@ -95,6 +98,8 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
     var accountId by rememberSaveable { mutableLongStateOf(0L) }
     var toAccountId by rememberSaveable { mutableLongStateOf(0L) }
     var toAmountText by rememberSaveable { mutableStateOf("") }
+    // 外币支出 / 收入：账户实际扣款或入账（账户币种），可以不填
+    var accountAmountText by rememberSaveable { mutableStateOf("") }
     var categoryId by rememberSaveable { mutableLongStateOf(0L) }
     var userPickedCategory by rememberSaveable { mutableStateOf(false) }
     var merchant by rememberSaveable { mutableStateOf("") }
@@ -128,6 +133,8 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                 toAccountId = t.toAccountId ?: 0L
                 val toAccCur = t.toAccountId?.let { repo.accounts.get(it)?.currency } ?: t.currency
                 toAmountText = t.toAmountMinor?.let { Fmt.editable(it, toAccCur) }.orEmpty()
+                val accCur = repo.accounts.get(t.accountId)?.currency ?: t.currency
+                accountAmountText = t.accountAmountMinor?.let { Fmt.editable(it, accCur) }.orEmpty()
                 categoryId = t.categoryId ?: 0L
                 userPickedCategory = t.categoryId != null
                 merchant = t.merchant.orEmpty()
@@ -191,6 +198,33 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
     val isCrossCurrencyTransfer = kind == TxKind.TRANSFER &&
         fromAccount != null && toAccount != null &&
         !fromAccount.currency.equals(toAccount.currency, ignoreCase = true)
+
+    // 外币支出 / 收入：交易币种和账户币种不一样
+    val isForeignFlow = (kind == TxKind.EXPENSE || kind == TxKind.INCOME) && fromAccount != null &&
+        currency.isNotBlank() && !fromAccount.currency.equals(currency.trim(), ignoreCase = true)
+    // 这笔里的换汇（边填边算换汇成本）
+    val fxLeg: FxLeg? = when {
+        isCrossCurrencyTransfer -> {
+            val paid = minorOf(amountText, fromAccount!!.currency)
+            val got = minorOf(toAmountText, toAccount!!.currency)
+            if (paid != null && got != null) FxLeg(paid, fromAccount.currency, got, toAccount.currency) else null
+        }
+        isForeignFlow -> {
+            val cur = currency.trim().uppercase()
+            val tx = minorOf(amountText, cur)
+            val acc = minorOf(accountAmountText, fromAccount!!.currency)
+            if (tx == null || acc == null) null
+            else if (kind == TxKind.EXPENSE) FxLeg(acc, fromAccount.currency, tx, cur)
+            else FxLeg(tx, cur, acc, fromAccount.currency)
+        }
+        else -> null
+    }
+    var fxCheck by remember { mutableStateOf<Pair<FxLeg, FxCostResult?>?>(null) }
+    LaunchedEffect(fxLeg, time) {
+        if (fxLeg == null) return@LaunchedEffect
+        delay(MERCHANT_LOOKUP_DEBOUNCE_MILLIS)
+        fxCheck = fxLeg to repo.fxCostOf(fxLeg, time)
+    }
 
     val title = when {
         txId > 0 -> "修改"
@@ -308,6 +342,19 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                 }
             }
 
+            if (isForeignFlow) {
+                val accCur = fromAccount!!.currency
+                OutlinedTextField(
+                    value = accountAmountText,
+                    onValueChange = { accountAmountText = it; error = null },
+                    label = { Text(if (kind == TxKind.EXPENSE) "账户实际扣款（$accCur，可不填）" else "账户实际入账（$accCur，可不填）") },
+                    supportingText = { Text("账单或 app 里看到的 $accCur 金额。填了才算进账户余额，也能算出这笔的换汇成本") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                )
+            }
+
             if (kind == TxKind.TRANSFER) {
                 AccountPicker(
                     labelPrefix = "转入账户",
@@ -338,6 +385,8 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                     userPickedCategory = true
                 }
             }
+
+            if (fxLeg != null) FxCostLine(fxLeg, fxCheck?.takeIf { it.first == fxLeg }?.let { it.second to true } ?: (null to false))
 
             if (kind == TxKind.INCOME) {
                 OffsetSection(
@@ -412,8 +461,12 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                             AmountExpr.evaluate(toAmountText)?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, toCur) }
                         }
 
+                        val foreign = isForeignFlow && fromAccount != null && !fromAccount.currency.equals(cur, ignoreCase = true)
+                        val accountAmountMinor: Long? = if (foreign) minorOf(accountAmountText, fromAccount!!.currency) else null
                         error = when {
                             !Money.isKnownCurrency(cur) -> "币种代码不对（例如 DKK、CNY）"
+                            foreign && accountAmountText.isNotBlank() && accountAmountMinor == null ->
+                                "账户实际${if (kind == TxKind.EXPENSE) "扣款" else "入账"}的格式不对（${fromAccount?.currency}）"
                             amount == null -> "金额格式不对"
                             amount <= BigDecimal.ZERO -> "金额必须大于 0"
                             minor == null -> "$cur 最多 ${Money.fractionDigits(cur)} 位小数"
@@ -435,6 +488,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                                 categoryId = if (kind == TxKind.TRANSFER || offsetOn) null else categoryId.takeIf { it > 0 },
                                 offsetOfId = if (offsetOn) offsetOfId else null,
                                 offsetMinor = offsetMinor,
+                                accountAmountMinor = accountAmountMinor,
                                 merchant = merchant.trim().ifEmpty { null },
                                 note = note.trim().ifEmpty { null },
                                 occurredAt = time,
@@ -669,4 +723,34 @@ private fun OffsetPickerDialog(
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
+}
+
+/** 金额输入（支持加减）→ 最小单位；空的、格式不对、不是正数、小数位太多都返回 null */
+private fun minorOf(text: String, currency: String): Long? =
+    text.takeIf { it.isNotBlank() }?.let { AmountExpr.evaluate(it) }?.takeIf { it > BigDecimal.ZERO }?.let { Money.toMinor(it, currency) }
+
+/**
+ * 换汇成本：实际汇率和当天中间价比。[check] 是 (结果, 查完了没有)：查完了还是 null 说明这天没有中间价。
+ */
+@Composable
+private fun FxCostLine(leg: FxLeg, check: Pair<FxCostResult?, Boolean>) {
+    val (r, done) = check
+    val style = MaterialTheme.typography.bodySmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    if (r == null) {
+        if (done) Text("还没有这天 ${leg.paidCurrency}/${leg.gotCurrency} 的中间价，取到汇率后才能算换汇成本", style = style, color = muted)
+        return
+    }
+    Column {
+        Text(
+            "实际汇率 1 ${leg.paidCurrency} = ${FxCost.rateText(r.effectiveRate)} ${leg.gotCurrency} · 中间价 ${FxCost.rateText(r.midRate)}",
+            style = style, color = muted,
+        )
+        Text(
+            if (r.costMinor >= 0) "换汇成本 ${Fmt.amount(r.costMinor, leg.paidCurrency)}（${FxCost.percent(r.ratio)}）"
+            else "比中间价还划算 ${Fmt.amount(-r.costMinor, leg.paidCurrency)}（${FxCost.percent(r.ratio.negate())}）",
+            style = style,
+            color = if (r.costMinor > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        )
+    }
 }

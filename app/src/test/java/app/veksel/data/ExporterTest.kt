@@ -76,8 +76,8 @@ class ExporterTest {
         val lines = csv.removePrefix("\uFEFF").split("\r\n").filter { it.isNotEmpty() }
         assertEquals(3, lines.size)
         assertEquals(Exporter.CSV_HEADER.joinToString(","), lines[0])
-        assertEquals("2025-12-29 09:20,支出,45.50,DKK,Revolut,,,餐饮/咖啡,\"Café, \"\"Lille\"\"\",'=1+1,通知,", lines[1])
-        assertEquals("2025-12-29 09:21,转账,100.00,DKK,Revolut,支付宝,105.20,,,,手动,", lines[2])
+        assertEquals("2025-12-29 09:20,支出,45.50,DKK,Revolut,,,餐饮/咖啡,\"Café, \"\"Lille\"\"\",'=1+1,通知,,", lines[1])
+        assertEquals("2025-12-29 09:21,转账,100.00,DKK,Revolut,支付宝,105.20,,,,手动,,", lines[2])
         assertFalse(csv.contains("SECRET-TITLE"))
     }
 

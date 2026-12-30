@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import app.veksel.core.FallbackExtractor
+import app.veksel.core.FxLeg
 
 /**
  * 支出 / 收入 / 转账（含还花呗、还信用卡、跨币种换汇）/ 余额调整。金额字段一律是正数，方向看这个；
@@ -116,6 +117,12 @@ data class TransactionEntity(
     val offsetOfId: Long? = null,
     /** 冲减多少：按被冲减那笔支出的币种（最小单位，正数）。同币种时等于这笔收入的金额 */
     val offsetMinor: Long? = null,
+    /**
+     * 外币支出 / 收入：账户实际扣了（或入账）多少，按账户的币种（最小单位，正数）。
+     * 只在 [TxKind.EXPENSE] / [TxKind.INCOME] 且交易币种和账户币种不同时用，其他情况是 null。
+     * 填了才算进账户余额，并用来算换汇成本（见 [fxLeg]）。
+     */
+    val accountAmountMinor: Long? = null,
 )
 
 /**
@@ -265,7 +272,33 @@ data class TransactionRow(
     val offsetTargetName: String? = null,
     /** 这笔支出已经被冲减了多少（本币种），没被冲减是 0 */
     val offsetTotalMinor: Long = 0,
+    /** 外币支出 / 收入时账户实际扣款或入账（账户币种），见 [TransactionEntity.accountAmountMinor] */
+    val accountAmountMinor: Long? = null,
+    /** 账户的币种 */
+    val accountCurrency: String? = null,
 )
+
+/**
+ * 这笔交易里的换汇（算换汇成本用）；不涉及换汇返回 null：
+ * - 跨币种转账：付出转出金额，换到转入金额；
+ * - 外币支出：付出账户实际扣款，换到交易金额；
+ * - 外币收入：付出交易金额，换到账户实际入账。
+ */
+fun TransactionRow.fxLeg(): FxLeg? = when (kind) {
+    TxKind.TRANSFER -> {
+        val toCur = toAccountCurrency
+        val toMinor = toAmountMinor
+        if (toCur != null && toMinor != null && !toCur.equals(currency, ignoreCase = true)) FxLeg(amountMinor, currency, toMinor, toCur) else null
+    }
+    TxKind.EXPENSE, TxKind.INCOME -> {
+        val accCur = accountCurrency
+        val accMinor = accountAmountMinor
+        if (accCur == null || accMinor == null || accCur.equals(currency, ignoreCase = true)) null
+        else if (kind == TxKind.EXPENSE) FxLeg(accMinor, accCur, amountMinor, currency)
+        else FxLeg(amountMinor, currency, accMinor, accCur)
+    }
+    TxKind.ADJUST -> null
+}
 
 /**
  * 统计口径的金额（原币种）：支出扣掉被冲减的部分（不会小于 0）；冲减用的收入不算收入；
