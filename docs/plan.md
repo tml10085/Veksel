@@ -49,7 +49,7 @@ flowchart TD
 1. **第 1 层：通知监听防漏与规则补全**
    - **`onNotificationRemoved` 撤回抢救**：在 `PaymentListenerService` 中补充 `onNotificationRemoved(sbn)` 调用 `handle(sbn)`（`repo.capture` 已有 `REPOST_WINDOW_MILLIS` 同 key 防重），挽救 HyperOS 偶发漏投递 `Posted` 且通知被支付 App 在 20~30 秒内自动撤回的场景。**只处理 24 小时内推送的通知**，免得把很久以前的旧通知翻出来。
    - **没认出来的也不漏**（1.6 新增）：白名单 app 的通知没匹配上规则时，用通用金额提取兜底生成「请核对」的待确认，并提供「复制为样本」，规则慢慢补。
-   - **补齐规则与花呗防重**：随着真实样本收集，补齐 `mobilepay`（只有收款通知，记成收入或冲减 AA 的支出）及你微信绑卡对应的国内银行/云闪付规则。支付宝只有「交易提醒」（只有金额），已有规则；花呗还款防重放到第 4 层账单导入里处理，避免消费与还款双倍计入支出。
+   - **补齐规则与花呗防重**：随着真实样本收集，`mobilepay` 收款规则已按样本写好（记成收入，或在确认卡上点「是还我的钱」冲减 AA 的支出）；继续补你微信绑卡对应的国内银行/云闪付规则。支付宝只有「交易提醒」（只有金额），已有规则；花呗还款防重放到第 4 层账单导入里处理，避免消费与还款双倍计入支出。
    - **商户 → 分类/账户自动记忆（`MerchantMemory`）**：当你在确认卡中为某个商户（如 `Netto`、`7-Eleven`）选定分类和账户后，自动更新本地记忆表；下次同一商户触发待确认或导入时默认预填。
 
 2. **第 2 层：控制中心快捷磁贴 + 半透明速记/确认弹窗 + URL Scheme（零新增权限）**
@@ -107,7 +107,7 @@ flowchart TD
   1. `PaymentListenerService` 增加 `onNotificationRemoved` 抢救回调；清理仓库已跟踪的 `.kotlin/errors/` 临时日志并完善 `.gitignore`。
   2. 新增 `merchant_memories` 表与 `TRANSFER` 转账/还款交易类型基础支持（Database v2 迁移）：确认交易或手动编辑时自动学习「商户 → 分类/账户」，待确认卡自动应用记忆预选；同时支持记录账户间转账/还款（含跨币种 `toAmountMinor`）。
   3. 实现 `:core` 的 `SchemeRouter` + `:app` 的 `QuickRecordTileService` 与半透明底部弹窗 `QuickRecordActivity`（含 `+`/`-` 运算键盘、退出草稿暂存、`veksel://` 路由）。
-  4. 随你日常收集的样本同步补充 `googlewallet`、`mobilepay`（收款）及国内银行通知规则（支付宝「交易提醒」已有规则，收入提醒等样本）（持续进行，见 plan-1.6 D）。
+  4. 随你日常收集的样本同步补充 `googlewallet`、国内银行通知规则（`mobilepay` 收款已有规则）（支付宝「交易提醒」已有规则，收入提醒等样本）（持续进行，见 plan-1.6 D）。
 - **验收**：在支付宝/微信任意页面下拉控制中心点磁贴 → 原地弹出半屏键盘 → 输入 `50-5` 保存入账并自动退回原页面；同一商户第二次收到通知时默认带出上次分类；Danske Mobilbank 正常登录。
 
 ### 里程碑 1.6：能天天用 + UI 改版（插在 3A 之前，细节见 [plan-1.6.md](plan-1.6.md)）

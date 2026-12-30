@@ -1,0 +1,13 @@
+{
+  "packageName": "dk.danskebank.mobilepay",
+  "title": "You've got money",
+  "text": "Z sent you 0.99 kr. 💰",
+  "bigText": "Z sent you 0.99 kr. 💰",
+  "expect": {
+    "amount": "0.99",
+    "currency": "DKK",
+    "merchant": "Z",
+    "direction": "income"
+  },
+  "note": "收到于 2026-12-30 19:26:18；数字已自动打码（时间日期保留），付款人名字已由用户改成 Z。MobilePay 界面是英文；这是别人转给我的钱（收款）。"
+}
