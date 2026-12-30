@@ -49,7 +49,11 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            // R8：删掉没用到的代码和资源（Compose、ML Kit 带进来很多用不上的类）。
+            // 不混淆类名（见 proguard-rules.pro），开源项目没必要，崩溃日志也看得懂。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
     }
