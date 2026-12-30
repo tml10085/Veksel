@@ -387,17 +387,22 @@ fun AmountText(
 
 // ---------------------------------------------------------------- 分类图标
 
-private data class CatLook(val glyph: String, val hue: Color)
+/** 分类色调：浅色、深色模式各一个（深色背景上单独挑过，不是自动换算） */
+private class CatHue(val light: Color, val dark: Color)
 
-private val Food = Color(0xFFF29A2E)
-private val Transport = Color(0xFF3B82F6)
-private val Shopping = Color(0xFFA855F7)
-private val Housing = Color(0xFF22A35A)
-private val Fun = Color(0xFFEC4899)
-private val Health = Color(0xFF14B8A6)
-private val Other = Color(0xFF8A8F98)
-private val Subs = Color(0xFF6366F1)
-private val Finance = Color(0xFF0EA5E9)
+private data class CatLook(val glyph: String, val hue: CatHue)
+
+// 九组色调。任意两组在普通视力下都分得开（OKLab ΔE ≥ 15：浅色最小 16.2，深色最小 15.2）；
+// 色弱时靠图标和分类名区分。改颜色要重新算一遍，别凭眼睛挑相近的蓝、绿。
+private val Food = CatHue(Color(0xFFF2A600), Color(0xFFCE8D00))
+private val Transport = CatHue(Color(0xFF257DE0), Color(0xFF5C9EE8))
+private val Shopping = CatHue(Color(0xFFEE7FAC), Color(0xFFD6729B))
+private val Housing = CatHue(Color(0xFFA8682A), Color(0xFF975E26))
+private val Fun = CatHue(Color(0xFF9B3F8F), Color(0xFF9B3F8F))
+private val Health = CatHue(Color(0xFF00B894), Color(0xFF00B894))
+private val Subs = CatHue(Color(0xFF2B4A9E), Color(0xFF4B65AD))
+private val Money = CatHue(Color(0xFF008A17), Color(0xFF008A17))
+private val Other = CatHue(Color(0xFF8A8F98), Color(0xFF8A8F98))
 
 /** 按分类名对应默认线条图标（[CategoryGlyphs]）和色调；用户在分类管理里自选的图标（Category.icon）优先 */
 private val catLooks: Map<String, CatLook> = mapOf(
@@ -413,26 +418,27 @@ private val catLooks: Map<String, CatLook> = mapOf(
     "运动健身" to CatLook("dumbbell", Fun), "兴趣爱好" to CatLook("palette", Fun), "医疗" to CatLook("pill", Health),
     "药品" to CatLook("pill", Health), "看病" to CatLook("medical", Health), "订阅" to CatLook("repeat", Subs),
     "AI 服务" to CatLook("robot", Subs), "影音会员" to CatLook("tv", Subs), "软件云服务" to CatLook("cloud", Subs),
-    "新闻阅读" to CatLook("news", Subs), "教育" to CatLook("cap", Transport), "课程" to CatLook("cap", Transport),
-    "书籍" to CatLook("book", Transport), "人情" to CatLook("gift", Fun), "礼物" to CatLook("gift", Fun),
-    "红包" to CatLook("envelope", Fun), "请客" to CatLook("cheers", Fun), "金融" to CatLook("bank", Finance),
-    "手续费" to CatLook("receipt", Finance), "利息" to CatLook("trend", Finance), "税费" to CatLook("percent", Finance),
-    "其他" to CatLook("box", Other), "工资" to CatLook("briefcase", Housing), "奖金" to CatLook("star", Housing),
-    "退款" to CatLook("undo", Housing), "报销" to CatLook("receipt", Housing), "转账收入" to CatLook("transfer", Housing),
-    "利息理财" to CatLook("trend", Housing), "二手转卖" to CatLook("recycle", Housing), "其他收入" to CatLook("coins", Housing),
+    "新闻阅读" to CatLook("news", Subs), "教育" to CatLook("cap", Subs), "课程" to CatLook("cap", Subs),
+    "书籍" to CatLook("book", Subs), "人情" to CatLook("gift", Fun), "礼物" to CatLook("gift", Fun),
+    "红包" to CatLook("envelope", Fun), "请客" to CatLook("cheers", Fun), "金融" to CatLook("bank", Money),
+    "手续费" to CatLook("receipt", Money), "利息" to CatLook("trend", Money), "税费" to CatLook("percent", Money),
+    "其他" to CatLook("box", Other), "工资" to CatLook("briefcase", Money), "奖金" to CatLook("star", Money),
+    "退款" to CatLook("undo", Money), "报销" to CatLook("receipt", Money), "转账收入" to CatLook("transfer", Money),
+    "利息理财" to CatLook("trend", Money), "二手转卖" to CatLook("recycle", Money), "其他收入" to CatLook("coins", Money),
 )
 
 private fun lookFor(kind: TxKind, categoryName: String?): CatLook = when {
     kind == TxKind.TRANSFER -> CatLook("transfer", Transport)
     kind == TxKind.ADJUST -> CatLook("scale", Other)
     categoryName != null && catLooks.containsKey(categoryName) -> catLooks.getValue(categoryName)
-    kind == TxKind.INCOME -> CatLook("coins", Housing)
+    kind == TxKind.INCOME -> CatLook("coins", Money)
     else -> CatLook("card", Other)
 }
 
-/** 分类的色调（流水左边的色条、图标线条用），比原色淡一点，不像荧光笔 */
+/** 分类的色调（流水左边的色条、图标线条用） */
 @Composable
-fun categoryHue(kind: TxKind, categoryName: String?): Color = lerp(lookFor(kind, categoryName).hue, V.colors.card, 0.15f)
+fun categoryHue(kind: TxKind, categoryName: String?): Color =
+    lookFor(kind, categoryName).hue.let { if (V.colors.dark) it.dark else it.light }
 
 /**
  * 分类图标：线条图标，颜色和左边色条同一个色调。MD 彩色淡底圆角方块，HyperOS 彩色淡底圆形。
@@ -445,9 +451,9 @@ fun CategoryIcon(kind: TxKind, categoryName: String?, size: Dp = 36.dp, icon: St
     val custom = icon?.takeIf { it.isNotBlank() && kind != TxKind.TRANSFER }
     val glyph = CategoryGlyphs.get(CategoryGlyphs.keyOf(custom) ?: look.glyph)
     val c = V.colors
-    val tint = lerp(look.hue, c.card, 0.15f)
+    val tint = if (c.dark) look.hue.dark else look.hue.light
     val shape = if (V.hyper && !neutral) CircleShape else RoundedCornerShape(size / 3)
-    val bg = if (neutral) c.text.copy(alpha = if (c.dark) 0.10f else 0.05f) else look.hue.copy(alpha = if (c.dark) 0.22f else 0.14f)
+    val bg = if (neutral) c.text.copy(alpha = if (c.dark) 0.10f else 0.05f) else tint.copy(alpha = if (c.dark) 0.22f else 0.14f)
     Box(
         Modifier.size(size).clip(shape).background(bg),
         contentAlignment = Alignment.Center,
