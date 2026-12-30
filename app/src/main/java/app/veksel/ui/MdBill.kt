@@ -60,8 +60,11 @@ import java.time.ZoneId
 /** 月份下拉最多往前列多少个月 */
 private const val MONTH_MENU_SIZE = 24
 
-/** 分类占比条单列几个分类，剩下的合成「其他」 */
+/** 分类占比条最多单列几个分类，剩下的合成「其他」 */
 private const val CATEGORY_BAR_TOP = 4
+
+/** 占比不到这么多（2%）的分类不单列，并进「其他」：太细的段看不见，图例里也只会是「0%」 */
+private const val CATEGORY_MIN_SHARE = 0.02
 
 /** MD 流水行的分割线从文字处开始：行内边距 16 + 图标 38 + 间距 12 */
 private val MD_TX_DIVIDER_INSET = 66.dp
@@ -172,46 +175,49 @@ private fun MdStat(label: String, value: String, color: Color) {
     }
 }
 
-/** 每日支出柱：今天用正文颜色（墨黑），别的日子是浅灰，还没到的日子只画底线；虚线是日均 */
+/**
+ * 每日支出柱：今天用正文颜色（墨黑），别的日子浅灰；没花钱的日子和还没到的日子只画一条很淡的底线。
+ * 花了钱的日子至少 4dp 高，免得几分钱的一天看不见。日均写在上面一行；虚线离底太近（日均远小于最多的一天）时不画。
+ */
 @Composable
 private fun MdDailyChart(daily: LongArray, todayIndex: Int?, avg: Long, currency: String, modifier: Modifier) {
     val c = V.colors
-    val idle = c.text.copy(alpha = if (c.dark) 0.18f else 0.12f)
-    val future = c.text.copy(alpha = 0.05f)
-    val chartHeight = 56.dp
+    val idle = c.text.copy(alpha = if (c.dark) 0.20f else 0.14f)
+    val baseline = c.text.copy(alpha = if (c.dark) 0.10f else 0.07f)
     val max = (daily.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    val avgFraction = (avg.toFloat() / max).coerceIn(0f, 1f)
     Column(modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(chartHeight)) {
-            Canvas(Modifier.fillMaxWidth().height(chartHeight)) {
-                val n = daily.size
-                val gap = 3.dp.toPx()
-                val w = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
-                val minH = 2.dp.toPx()
-                val r = CornerRadius(2.dp.toPx())
-                for (i in 0 until n) {
-                    val isFuture = todayIndex != null && i + 1 > todayIndex
-                    val h = if (isFuture) minH else (daily[i] / max.toFloat() * size.height).coerceAtLeast(minH)
-                    val color = when {
-                        isFuture -> future
-                        todayIndex != null && i + 1 == todayIndex -> c.text
-                        else -> idle
-                    }
-                    drawRoundRect(color, Offset(i * (w + gap), size.height - h), Size(w, h), r)
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("每日支出", Modifier.weight(1f), color = c.muted, fontSize = 11.5.sp)
+            val right = listOfNotNull(
+                "日均 " + Money.format(avg, currency),
+                todayIndex?.let { "今天 " + Money.format(daily[it - 1], currency) },
+            ).joinToString(" · ")
+            Text(money(right), color = c.muted, fontSize = 11.5.sp, style = Tnum)
+        }
+        Canvas(Modifier.fillMaxWidth().height(48.dp)) {
+            val n = daily.size
+            val gap = 3.dp.toPx()
+            val w = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+            val lineH = 2.dp.toPx()
+            val minH = 4.dp.toPx()
+            val r = CornerRadius(2.dp.toPx())
+            for (i in 0 until n) {
+                val day = i + 1
+                val isToday = todayIndex != null && day == todayIndex
+                val isFuture = todayIndex != null && day > todayIndex
+                val v = if (isFuture) 0L else daily[i]
+                val h = if (v <= 0) lineH else (v / max.toFloat() * size.height).coerceAtLeast(minH)
+                val color = when {
+                    isToday -> if (v > 0) c.text else c.text.copy(alpha = 0.35f)
+                    v <= 0 -> baseline
+                    else -> idle
                 }
-                if (avg > 0) {
-                    val y = size.height * (1 - avgFraction)
-                    drawLine(c.faint, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
-                }
+                drawRoundRect(color, Offset(i * (w + gap), size.height - h), Size(w, h), r)
             }
-            if (avg > 0) {
-                Text(
-                    money("日均 " + Money.format(avg, currency)),
-                    Modifier.align(Alignment.TopEnd).offset(y = (chartHeight * (1 - avgFraction) - 16.dp).coerceAtLeast(0.dp))
-                        .background(c.bg).padding(start = 4.dp),
-                    color = c.muted, fontSize = 10.sp, style = Tnum,
-                )
+            val y = size.height * (1 - avg.toFloat() / max)
+            if (avg > 0 && size.height - y >= 8.dp.toPx()) {
+                drawLine(c.faint, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -225,8 +231,11 @@ private fun MdDailyChart(daily: LongArray, todayIndex: Int?, avg: Long, currency
 /** 一个分类在占比条里：名字（用来找色调）和折成主币种的支出 */
 internal class CategoryShare(val name: String, val amount: Long)
 
+private const val OTHER = "其他"
+
 /**
- * 这个月的支出按一级分类分（折成主币种，没有汇率的不算），前 [CATEGORY_BAR_TOP] 个单列，剩下的合成「其他」。
+ * 这个月的支出按一级分类分（折成主币种，没有汇率的不算）：最多 [CATEGORY_BAR_TOP] 个单列，
+ * 占比不到 [CATEGORY_MIN_SHARE] 的和排在后面的合成「其他」（本来就叫「其他」的分类也并进去）。
  */
 internal fun categorySplit(rows: List<TransactionRow>, categories: List<Category>, base: String): List<CategoryShare> {
     val byId = categories.associateBy { it.id }
@@ -240,9 +249,16 @@ internal fun categorySplit(rows: List<TransactionRow>, categories: List<Category
         val name = top?.name ?: "未分类"
         sums[name] = (sums[name] ?: 0L) + v
     }
+    val total = sums.values.sum().takeIf { it > 0 } ?: return emptyList()
     val sorted = sums.entries.sortedByDescending { it.value }.map { CategoryShare(it.key, it.value) }
-    if (sorted.size <= CATEGORY_BAR_TOP + 1) return sorted
-    return sorted.take(CATEGORY_BAR_TOP) + CategoryShare("其他", sorted.drop(CATEGORY_BAR_TOP).sumOf { it.amount })
+    val (big, small) = sorted.partition { it.name != OTHER && it.amount.toDouble() / total >= CATEGORY_MIN_SHARE }
+    val shown = big.take(CATEGORY_BAR_TOP)
+    val rest = big.drop(CATEGORY_BAR_TOP) + small
+    if (rest.isEmpty()) return shown
+    // 只剩一个分类没单列，而且不是「其他」，就直接写它的名字
+    val tail = if (rest.size == 1 && rest[0].name != OTHER && shown.size < CATEGORY_BAR_TOP) rest[0]
+    else CategoryShare(OTHER, rest.sumOf { it.amount })
+    return shown + tail
 }
 
 /** 分类占比条：一条细条按比例分段，下面是图例 */
@@ -267,7 +283,7 @@ private fun MdCategoryBar(split: List<CategoryShare>, modifier: Modifier) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(hues[i]))
                     Text(sh.name, color = c.muted, fontSize = 11.5.sp, modifier = Modifier.padding(start = 5.dp))
-                    Text("${Math.round(sh.amount * 100.0 / total)}%", color = c.text, fontSize = 11.5.sp, style = Tnum,
+                    Text(sharePercent(sh.amount, total), color = c.text, fontSize = 11.5.sp, style = Tnum,
                         modifier = Modifier.padding(start = 4.dp))
                 }
             }
@@ -296,4 +312,10 @@ internal fun MdDayHeader(day: LocalDate, today: LocalDate, subtotal: String?) {
             Text(subtotal, Modifier.alignByBaseline().padding(start = 8.dp), color = c.muted, fontSize = 12.sp, style = Tnum, maxLines = 1)
         }
     }
+}
+
+/** 占比写法：四舍五入到整数，不到 1% 写「<1%」 */
+private fun sharePercent(part: Long, total: Long): String {
+    val p = part * 100.0 / total
+    return if (p > 0 && p < 0.5) "<1%" else "${Math.round(p)}%"
 }
