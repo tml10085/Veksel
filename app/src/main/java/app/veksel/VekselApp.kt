@@ -3,9 +3,12 @@ package app.veksel
 import android.app.Application
 import app.veksel.capture.ConfirmNotifier
 import app.veksel.data.AppDatabase
+import app.veksel.data.AutoBackup
+import app.veksel.data.PasswordVault
 import app.veksel.data.Repository
 import app.veksel.data.RuleStore
 import app.veksel.data.Settings
+import app.veksel.system.BackupScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +24,10 @@ class VekselApp : Application() {
 
     val notifier: ConfirmNotifier by lazy { ConfirmNotifier(this) }
 
+    val vault: PasswordVault by lazy { PasswordVault(this) }
+
+    val autoBackup: AutoBackup by lazy { AutoBackup(this, repo, vault) }
+
     override fun onCreate() {
         super.onCreate()
         notifier.createChannel()
@@ -28,6 +35,9 @@ class VekselApp : Application() {
             repo.seedIfEmpty()
             // 补上没锁汇率的交易；联网开着的话顺便取最近的汇率
             repo.syncRates()
+            // 自动备份：打开 app 时到期就备份一份，并确认系统定时任务还在
+            runCatching { BackupScheduler.sync(this@VekselApp) }
+            autoBackup.runIfDue()
         }
     }
 }

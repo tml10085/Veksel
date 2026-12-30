@@ -20,6 +20,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.Role
 import app.veksel.data.Backup
+import app.veksel.data.BackupCrypto
 import app.veksel.data.BackupFormatException
 import app.veksel.data.RestoreMode
 import app.veksel.data.RestoreResult
@@ -105,14 +106,23 @@ fun ExportCard() {
     var message by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmUndo by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    // 加密备份：先要密码
+    var locked by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
             try {
-                val b = readBackup(context, uri)
-                currentTxCount = repo.transactions.count().toLong()
-                preview = b
+                val text = readBackupText(context, uri)
+                if (BackupCrypto.isEncrypted(text)) {
+                    passwordError = null
+                    locked = text
+                } else {
+                    val b = withContext(Dispatchers.Default) { Backup.parse(text) }
+                    currentTxCount = repo.transactions.count().toLong()
+                    preview = b
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BackupFormatException) {
@@ -165,7 +175,34 @@ fun ExportCard() {
                     modifier = Modifier.clickable(enabled = !busy) { confirmUndo = true }.padding(vertical = 4.dp),
                 )
             }
+            AutoBackupSection()
         }
+    }
+
+    locked?.let { text ->
+        EnterPasswordDialog(
+            error = passwordError,
+            onDismiss = { locked = null },
+            onSubmit = { pw ->
+                scope.launch {
+                    busy = true
+                    try {
+                        val b = withContext(Dispatchers.Default) {
+                            try { Backup.parse(BackupCrypto.decrypt(text, pw)) } finally { pw.fill(' ') }
+                        }
+                        currentTxCount = repo.transactions.count().toLong()
+                        locked = null
+                        preview = b
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: BackupFormatException) {
+                        passwordError = e.message
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        )
     }
 
     preview?.let { b ->
@@ -292,7 +329,7 @@ internal fun restoreSummary(r: RestoreResult, mode: RestoreMode): String = build
 }
 
 /** 读用户选的备份文件：太大的直接拒绝，免得把内存撑爆 */
-private suspend fun readBackup(context: Context, uri: Uri): Backup = withContext(Dispatchers.IO) {
+private suspend fun readBackupText(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
     val input = context.contentResolver.openInputStream(uri) ?: throw BackupFormatException("打不开这个文件")
     val bytes = input.use { s ->
         val buf = java.io.ByteArrayOutputStream()
@@ -308,8 +345,7 @@ private suspend fun readBackup(context: Context, uri: Uri): Backup = withContext
         buf.toByteArray()
     }
     // 去掉可能的 UTF-8 BOM
-    val text = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
-    withContext(Dispatchers.Default) { Backup.parse(text) }
+    String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
 }
 
 const val EXPORT_SNOOZE_DAYS = 7

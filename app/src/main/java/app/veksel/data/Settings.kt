@@ -25,6 +25,12 @@ data class QuickDraft(
 /** 上次成功取到汇率的时间（0 = 从没取到过）和最近一次失败的原因（成功后清空） */
 data class FxStatus(val fetchedAt: Long = 0L, val error: String? = null)
 
+/** 自动备份多久一次 */
+enum class BackupInterval(val days: Int) { OFF(0), DAILY(1), WEEKLY(7) }
+
+/** 上次自动备份成功的时间（0 = 还没有）和最近一次失败的原因（成功后清空） */
+data class AutoBackupStatus(val lastAt: Long = 0L, val error: String? = null)
+
 /** 界面风格：MD（Material 3）或 HyperOS */
 enum class UiStyle { MD, HYPER }
 
@@ -237,6 +243,38 @@ class Settings(context: Context) {
         prefs.edit().remove(KEY_QUICK_DRAFT).apply()
     }
 
+    // ---------- 自动备份 ----------
+
+    private val _backupFolder = MutableStateFlow(prefs.getString(KEY_AB_FOLDER, null))
+
+    /** 自动备份写到的文件夹（系统文件夹选择器给的 tree URI，已经拿了长期读写授权） */
+    val backupFolder: StateFlow<String?> = _backupFolder
+
+    fun setBackupFolder(uri: String?) {
+        prefs.edit().putString(KEY_AB_FOLDER, uri).apply()
+        _backupFolder.value = uri
+    }
+
+    private val _backupInterval = MutableStateFlow(
+        runCatching { BackupInterval.valueOf(prefs.getString(KEY_AB_INTERVAL, null)!!) }.getOrDefault(BackupInterval.OFF),
+    )
+    val backupInterval: StateFlow<BackupInterval> = _backupInterval
+
+    fun setBackupInterval(v: BackupInterval) {
+        prefs.edit().putString(KEY_AB_INTERVAL, v.name).apply()
+        _backupInterval.value = v
+    }
+
+    private val _backupStatus = MutableStateFlow(
+        AutoBackupStatus(prefs.getLong(KEY_AB_LAST, 0L), prefs.getString(KEY_AB_ERROR, null)),
+    )
+    val backupStatus: StateFlow<AutoBackupStatus> = _backupStatus
+
+    fun setBackupStatus(s: AutoBackupStatus) {
+        prefs.edit().putLong(KEY_AB_LAST, s.lastAt).putString(KEY_AB_ERROR, s.error).apply()
+        _backupStatus.value = s
+    }
+
     private companion object {
         const val KEY_BASE = "base_currency"
         const val DEFAULT_BASE = "DKK"
@@ -259,6 +297,10 @@ class Settings(context: Context) {
         const val KEY_EXPENSE_RED = "expense_red"
         const val KEY_HIDE_AMOUNTS = "hide_amounts"
         const val KEY_HERO_COLOR = "hero_color"
+        const val KEY_AB_FOLDER = "auto_backup_folder"
+        const val KEY_AB_INTERVAL = "auto_backup_interval"
+        const val KEY_AB_LAST = "auto_backup_last_at"
+        const val KEY_AB_ERROR = "auto_backup_error"
         const val QUICK_DRAFT_TTL_MILLIS = 30 * 60_000L
     }
 }

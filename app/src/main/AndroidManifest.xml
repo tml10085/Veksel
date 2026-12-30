@@ -74,6 +74,12 @@
             </intent-filter>
         </service>
 
+        <!-- 自动备份的系统定时任务（JobScheduler）；BIND_JOB_SERVICE 只有系统能绑定，不是应用申请的权限 -->
+        <service
+            android:name=".system.AutoBackupJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".capture.NotificationActionReceiver"
             android:exported="false" />

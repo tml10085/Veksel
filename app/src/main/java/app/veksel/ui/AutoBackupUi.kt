@@ -1,0 +1,218 @@
+package app.veksel.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import app.veksel.data.AutoBackup
+import app.veksel.data.BackupCrypto
+import app.veksel.data.BackupInterval
+import app.veksel.system.BackupScheduler
+import app.veksel.vekselApp
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** 「备份与恢复」卡片里的自动备份部分：文件夹、频率、加密密码、状态 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AutoBackupSection() {
+    val context = LocalContext.current
+    val app = context.vekselApp
+    val settings = app.repo.settings
+    val scope = rememberCoroutineScope()
+    val folder by settings.backupFolder.collectAsState()
+    val interval by settings.backupInterval.collectAsState()
+    val status by settings.backupStatus.collectAsState()
+    var hasPassword by remember { mutableStateOf(app.vault.hasPassword) }
+    var editPassword by remember { mutableStateOf(false) }
+    var confirmClearPassword by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val folderName = remember(folder) { folder?.let { AutoBackup.folderName(context, it) } }
+
+    fun backupNow() {
+        scope.launch {
+            running = true
+            try { app.autoBackup.run() } finally { running = false }
+        }
+    }
+
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            val ok = runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }.isSuccess
+            if (ok) {
+                // 换了文件夹：放掉旧的授权
+                folder?.let { old ->
+                    if (old != uri.toString()) runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(old), flags) }
+                }
+                settings.setBackupFolder(uri.toString())
+                if (settings.backupInterval.value == BackupInterval.OFF) settings.setBackupInterval(BackupInterval.DAILY)
+                runCatching { BackupScheduler.sync(context) }
+                backupNow() // 选完马上写一份，顺便验证能不能写
+            }
+        }
+    }
+
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    Text("自动备份", style = MaterialTheme.typography.titleSmall)
+    Text(
+        "定期把完整备份写到你选的文件夹，保留最近 ${AutoBackup.KEEP} 份。选云盘 app（Google Drive、OneDrive、坚果云等）提供的文件夹，就由它们上传到云端；Veksel 自己不联网。",
+        style = MaterialTheme.typography.bodySmall, color = muted,
+    )
+
+    if (folder == null) {
+        TextButton(onClick = { pickFolder.launch(null) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+            Text("选择备份文件夹")
+        }
+        return
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("文件夹：$folderName", style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(BackupInterval.OFF to "关", BackupInterval.DAILY to "每天", BackupInterval.WEEKLY to "每周").forEach { (v, label) ->
+                FilterChip(
+                    selected = interval == v,
+                    onClick = {
+                        settings.setBackupInterval(v)
+                        runCatching { BackupScheduler.sync(context) }
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
+        Text(
+            if (hasPassword) "加密：已设密码。恢复时要输入这个密码，忘了就打不开。" else "加密：没设密码，备份是明文 JSON。放在云盘里建议设一个。",
+            style = MaterialTheme.typography.bodySmall, color = muted,
+        )
+        Text(
+            when {
+                running -> "正在备份…"
+                status.lastAt > 0 -> "上次自动备份：" + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                    .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(status.lastAt))
+                else -> "还没自动备份过"
+            },
+            style = MaterialTheme.typography.bodySmall, color = muted,
+        )
+        status.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(enabled = !running, onClick = { backupNow() }) { Text("立即备份") }
+            TextButton(onClick = { pickFolder.launch(null) }) { Text("换文件夹") }
+            TextButton(onClick = { editPassword = true }) { Text(if (hasPassword) "改密码" else "设密码") }
+            if (hasPassword) TextButton(onClick = { confirmClearPassword = true }) { Text("不加密") }
+        }
+    }
+
+    if (editPassword) {
+        SetPasswordDialog(
+            onDismiss = { editPassword = false },
+            onSave = { pw ->
+                editPassword = false
+                app.vault.save(pw)
+                pw.fill(' ')
+                hasPassword = true
+                backupNow() // 用新密码马上备份一份
+            },
+        )
+    }
+
+    if (confirmClearPassword) {
+        AlertDialog(
+            onDismissRequest = { confirmClearPassword = false },
+            title = { Text("以后不加密？") },
+            text = { Text("之后的自动备份是明文 JSON。已经写好的加密备份不变，恢复时仍要原来的密码。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearPassword = false
+                    app.vault.clear()
+                    hasPassword = false
+                }) { Text("不加密") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearPassword = false }) { Text("取消") } },
+        )
+    }
+}
+
+@Composable
+private fun SetPasswordDialog(onDismiss: () -> Unit, onSave: (CharArray) -> Unit) {
+    var pw by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    val longEnough = pw.length >= BackupCrypto.MIN_PASSWORD
+    val same = pw == again
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("备份密码") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("自动备份会用这个密码加密。忘了密码备份就打不开，Veksel 也找不回，请记在密码管理器里。",
+                    style = MaterialTheme.typography.bodySmall)
+                PasswordField(pw, { pw = it }, "密码（至少 ${BackupCrypto.MIN_PASSWORD} 位）")
+                PasswordField(again, { again = it }, "再输一次",
+                    error = if (again.isNotEmpty() && !same) "两次不一样" else null)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = longEnough && same, onClick = { onSave(pw.toCharArray()) }) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+/** 恢复加密备份时输密码 */
+@Composable
+internal fun EnterPasswordDialog(error: String?, onDismiss: () -> Unit, onSubmit: (CharArray) -> Unit) {
+    var pw by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("加密备份") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("这个备份设了密码，输入备份时用的密码。", style = MaterialTheme.typography.bodySmall)
+                PasswordField(pw, { pw = it }, "密码", error = error)
+            }
+        },
+        confirmButton = { TextButton(enabled = pw.isNotEmpty(), onClick = { onSubmit(pw.toCharArray()) }) { Text("解开") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun PasswordField(value: String, onChange: (String) -> Unit, label: String, error: String? = null) {
+    OutlinedTextField(
+        value, onChange,
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+    )
+}
