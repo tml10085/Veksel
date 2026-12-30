@@ -23,7 +23,11 @@
 | 开机自启 `RECEIVE_BOOT_COMPLETED` | 开机后请系统重新连接通知监听 |
 | 联网 `INTERNET` | **只用来取汇率**：访问 `api.frankfurter.dev`（欧洲央行参考汇率），请求里只有日期和币种代码。「我的 → 汇率与主币种」里可以关掉，关了只用手填汇率 |
 
-没有其他权限：不用无障碍、悬浮窗、短信、安装应用。账单、通知原文都只存在本机，不会上传。
+没有其他权限：不用无障碍、悬浮窗、短信、安装应用、相册。账单、通知原文都只存在本机，不会上传。
+
+截图记账（在支付宝、微信等页面截屏 → 分享 → Veksel 记账）用的是 ML Kit 中文 OCR，模型打包在 APK 里，在手机上离线识别；图片只在内存里处理，不存盘。ML Kit 自带的 Google 匿名使用统计（datatransport）在清单里去掉了，它要的 `ACCESS_NETWORK_STATE` 也去掉了。为了控制体积，APK 只带 64 位 ARM（arm64-v8a）的原生库。
+
+自动备份写到你用系统文件夹选择器选的目录（可以是云盘 app 的目录，由云盘负责上传），不需要存储权限；用系统 JobScheduler 定时，不引入 WorkManager。
 合并后的清单里还会出现 `app.veksel.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，这是 AndroidX 自动加的、只给本 app 自己用的签名权限，不是系统权限。
 `allowBackup=false`，云备份和换机迁移都关了。
 
