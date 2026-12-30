@@ -24,6 +24,9 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = releaseVersion ?: "dev.$buildNumber"
+        // ML Kit OCR 的原生库每种 CPU 架构都有一份（四种加起来 40 多 MB）。
+        // 只打 64 位 ARM：2019 年以后的手机都是它；32 位老手机和 x86 模拟器上截图识别用不了。
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     // 正式签名：密钥不放在仓库里。GitHub Actions 从加密的 Secrets 解出 keystore，
