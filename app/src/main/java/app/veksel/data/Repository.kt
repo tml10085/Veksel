@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -48,7 +49,7 @@ class Repository(
     val merchantMemories get() = db.merchantMemories()
     val rawCaptures get() = db.rawCaptures()
     val pending get() = db.pending()
-    val exporter get() = Exporter(db)
+    val exporter get() = Exporter(db, settings.baseCurrency)
 
     suspend fun seedIfEmpty() {
         db.withTransaction {
@@ -646,4 +647,26 @@ class Repository(
         /** 欧洲央行参考汇率最早的一天 */
         val ECB_FIRST_DAY: LocalDate = LocalDate.of(1999, 1, 4)
     }
+
+    // ---------- 从备份恢复 ----------
+
+    /**
+     * 从备份恢复。[RestoreMode.REPLACE] 前先把现在的数据导出一份到 [safetyDir]（app 私有目录），可以撤销；
+     * 替换时主币种跟着备份走，速记草稿清掉（里面的账户编号可能已经不在了）。
+     */
+    suspend fun restore(backup: Backup, mode: RestoreMode, safetyDir: File?): RestoreResult {
+        if (mode == RestoreMode.REPLACE && safetyDir != null) {
+            val current = exporter.json()
+            withContext(Dispatchers.IO) { SafetyCopies.write(safetyDir, current) }
+        }
+        val result = Restorer(db).apply(backup, mode)
+        if (mode == RestoreMode.REPLACE) {
+            backup.baseCurrency?.let { if (it != settings.baseCurrency) settings.setBaseCurrency(it) }
+            settings.clearQuickDraft()
+        }
+        lockMissingRates()
+        requestRateSync()
+        return result
+    }
+
 }

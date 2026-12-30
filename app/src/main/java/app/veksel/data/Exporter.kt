@@ -14,13 +14,18 @@ import java.time.format.DateTimeFormatter
  * - JSON：完整备份（账户、分类、交易、商户记忆、卡→账户记忆、待确认、手填汇率），以后做导入用；
  * - CSV：给表格软件看的交易流水（UTF-8 带 BOM，Excel 直接打开不乱码）。
  */
-class Exporter(private val db: AppDatabase) {
+class Exporter(
+    private val db: AppDatabase,
+    /** 主币种：替换恢复时一起恢复，交易里锁的汇率才对得上 */
+    private val baseCurrency: String? = null,
+) {
 
     suspend fun json(now: Long = System.currentTimeMillis()): String = db.withTransaction {
         val root = JSONObject()
         root.put("app", "Veksel")
         root.put("formatVersion", FORMAT_VERSION)
         root.put("exportedAt", now)
+        root.putOpt("baseCurrency", baseCurrency)
         root.put("accounts", db.accounts().all().toJsonArray { a ->
             JSONObject()
                 .put("id", a.id).put("name", a.name).put("currency", a.currency)
@@ -106,8 +111,8 @@ class Exporter(private val db: AppDatabase) {
     }
 
     companion object {
-        /** 2：分类加 icon，加 manualRates */
-        const val FORMAT_VERSION = 2
+        /** 2：分类加 icon，加 manualRates；3：加 baseCurrency */
+        const val FORMAT_VERSION = 3
 
         val CSV_HEADER = listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源")
 

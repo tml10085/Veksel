@@ -36,6 +36,10 @@ interface AccountDao {
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun delete(id: Long)
 
+    /** 只给「替换恢复」用：先删完引用它的交易、记忆 */
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll()
+
     /**
      * 各账户余额：
      * - 支出 / 转出扣减 [TransactionEntity.amountMinor]；收入增加 [TransactionEntity.amountMinor]（仅计同币种，跨币种消费等汇率模块折算）；
@@ -99,6 +103,9 @@ interface CategoryDao {
 
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -124,6 +131,9 @@ interface ExchangeRateDao {
 
     @Query("DELETE FROM exchange_rates WHERE isManual = 1 AND date = :date AND base = :base AND quote = :quote")
     suspend fun deleteManual(date: String, base: String, quote: String)
+
+    @Query("DELETE FROM exchange_rates WHERE isManual = 1")
+    suspend fun deleteAllManual()
 }
 
 @Dao
@@ -182,6 +192,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY occurredAt, id")
     suspend fun all(): List<TransactionEntity>
 
+    @Query("SELECT COUNT(*) FROM transactions")
+    suspend fun count(): Int
+
     /** 还没折算到当前主币种的（没锁汇率、或者锁的是以前的主币种），同币种的不用管 */
     @Query("SELECT * FROM transactions WHERE currency != :base AND (rateToBase IS NULL OR baseCurrency IS NULL OR baseCurrency != :base)")
     suspend fun unlocked(base: String): List<TransactionEntity>
@@ -200,6 +213,9 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -218,6 +234,9 @@ interface MerchantMemoryDao {
 
     @Update
     suspend fun update(m: MerchantMemory)
+
+    @Query("DELETE FROM merchant_memories")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -236,6 +255,9 @@ interface CardAccountDao {
 
     @Query("DELETE FROM card_accounts WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM card_accounts")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -312,5 +334,8 @@ interface PendingDao {
     suspend fun all(): List<PendingTransaction>
 
     @Insert suspend fun insert(p: PendingTransaction): Long
+
+    @Query("DELETE FROM pending")
+    suspend fun deleteAll()
     @Update suspend fun update(p: PendingTransaction)
 }
