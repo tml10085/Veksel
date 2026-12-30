@@ -51,6 +51,7 @@ class Exporter(
                 .putOpt("categoryId", t.categoryId).putOpt("merchant", t.merchant).putOpt("note", t.note)
                 .put("occurredAt", t.occurredAt).put("createdAt", t.createdAt).put("origin", t.origin.name)
                 .putOpt("sourceId", t.sourceId).putOpt("ruleVersion", t.ruleVersion)
+                .putOpt("offsetOfId", t.offsetOfId).putOpt("offsetMinor", t.offsetMinor)
         })
         root.put("merchantMemories", db.merchantMemories().all().toJsonArray { m ->
             JSONObject()
@@ -83,7 +84,9 @@ class Exporter(
         val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone)
         val sb = StringBuilder("\uFEFF")
         sb.appendRow(CSV_HEADER)
-        db.transactions().all().forEach { t ->
+        val all = db.transactions().all()
+        val byId = all.associateBy { it.id }
+        all.forEach { t ->
             val toAccount = t.toAccountId?.let { accounts[it] }
             sb.appendRow(listOf(
                 dateFmt.format(Instant.ofEpochMilli(t.occurredAt)),
@@ -97,6 +100,11 @@ class Exporter(
                 t.merchant.orEmpty(),
                 t.note.orEmpty(),
                 ORIGIN_LABELS[t.origin] ?: t.origin.name,
+                // 冲减：表格里自己算收支时，这几笔收入要从对应的支出里扣，不能当收入
+                t.offsetOfId?.let { byId[it] }?.let { e ->
+                    "冲减 " + dateFmt.format(Instant.ofEpochMilli(e.occurredAt)) + " " + (e.merchant ?: categoryPath(e.categoryId)).trim() +
+                        " " + plain(t.offsetMinor ?: t.amountMinor, e.currency) + " " + e.currency
+                }.orEmpty(),
             ))
         }
         sb.toString()
@@ -111,10 +119,13 @@ class Exporter(
     }
 
     companion object {
-        /** 2：分类加 icon，加 manualRates；3：加 baseCurrency；4：交易类型可以是 ADJUST（余额调整，金额带正负号） */
-        const val FORMAT_VERSION = 4
+        /**
+         * 2：分类加 icon，加 manualRates；3：加 baseCurrency；4：交易类型可以是 ADJUST（余额调整，金额带正负号）；
+         * 5：交易加 offsetOfId / offsetMinor（冲减）
+         */
+        const val FORMAT_VERSION = 5
 
-        val CSV_HEADER = listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源")
+        val CSV_HEADER = listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源", "冲减")
 
         private val KIND_LABELS = mapOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入", TxKind.TRANSFER to "转账", TxKind.ADJUST to "余额调整")
         private val ORIGIN_LABELS = mapOf(

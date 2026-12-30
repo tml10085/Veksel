@@ -41,7 +41,8 @@ import app.veksel.vekselApp
 import kotlinx.coroutines.launch
 
 @Composable
-fun PendingTab(modifier: Modifier, onEdit: (Long) -> Unit) {
+/** [onEdit]：打开核对页；第二个参数 true 表示直接选被冲减的支出（「是还我的钱」） */
+fun PendingTab(modifier: Modifier, onEdit: (Long, Boolean) -> Unit) {
     val app = LocalContext.current.vekselApp
     val list by remember { app.repo.pending.observeOpen() }.collectAsState(initial = null)
     val unrecognized by remember { app.repo.observeUnrecognized(UNRECOGNIZED_DAYS) }.collectAsState(initial = emptyList())
@@ -60,7 +61,8 @@ fun PendingTab(modifier: Modifier, onEdit: (Long) -> Unit) {
             PendingCard(
                 p,
                 onConfirm = { scope.launch { if (app.repo.quickConfirm(p.id) != null) app.notifier.cancel(p.id) } },
-                onEdit = { onEdit(p.id) },
+                onEdit = { onEdit(p.id, false) },
+                onOffset = { onEdit(p.id, true) },
                 onDismiss = { scope.launch { app.repo.dismiss(p.id); app.notifier.cancel(p.id) } },
             )
         }
@@ -115,7 +117,7 @@ private fun rawText(r: RawCapture): String =
     listOfNotNull(r.title, r.bigText ?: r.text).filter { it.isNotBlank() }.joinToString("\n")
 
 @Composable
-private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: () -> Unit, onDismiss: () -> Unit) {
+private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: () -> Unit, onOffset: () -> Unit, onDismiss: () -> Unit) {
     val repo = LocalContext.current.vekselApp.repo
     var account by remember { mutableStateOf<Account?>(null) }
     var categoryName by remember { mutableStateOf<String?>(null) }
@@ -162,6 +164,8 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = onDismiss) { Text("忽略") }
+                // 收款：可能是退款、报销、朋友 AA 还钱，记成冲减，不算收入
+                if (p.kind == TxKind.INCOME) TextButton(onClick = onOffset) { Text("是还我的钱") }
                 OutlinedButton(onClick = onEdit) { Text("修改") }
                 Button(onClick = onConfirm, enabled = account != null && !p.needsReview) { Text("记一笔") }
             }

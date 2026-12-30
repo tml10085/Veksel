@@ -49,6 +49,7 @@ import app.veksel.data.KindTotal
 import app.veksel.data.TransactionRow
 import app.veksel.data.TxKind
 import app.veksel.data.isFlow
+import app.veksel.data.statMinor
 import app.veksel.data.TxOrigin
 import app.veksel.vekselApp
 import java.time.Instant
@@ -180,20 +181,17 @@ private fun dayLabel(day: LocalDate, today: LocalDate, hyper: Boolean): String {
 }
 
 /**
- * 当日小计（不算转账）。按币种分开："-122.00 DKK · -39.00 CNY"；
+ * 当日小计（不算转账；支出扣掉冲减，冲减用的收入不算）。按币种分开："-122.00 DKK · -39.00 CNY"；
  * 折算模式下有汇率的都折成主币种，只有还没汇率的才单列原币种。
  */
 internal fun daySubtotal(items: List<TransactionRow>, base: String, converted: Boolean): String? {
     val sums = LinkedHashMap<String, Long>()
     for (r in items) {
-        val sign = when (r.kind) {
-            TxKind.EXPENSE -> -1
-            TxKind.INCOME -> 1
-            TxKind.TRANSFER, TxKind.ADJUST -> continue
-        }
-        val inBase = if (converted) Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base) else null
+        val minor = r.statMinor ?: continue
+        val sign = if (r.kind == TxKind.EXPENSE) -1 else 1
+        val inBase = if (converted) Fx.toBase(minor, r.currency, r.rateToBase, r.baseCurrency, base) else null
         val key = if (inBase != null) base else r.currency
-        sums[key] = (sums[key] ?: 0L) + sign * (inBase ?: r.amountMinor)
+        sums[key] = (sums[key] ?: 0L) + sign * (inBase ?: minor)
     }
     if (sums.isEmpty()) return null
     return sums.entries
@@ -235,8 +233,8 @@ private fun summaryOf(rows: List<TransactionRow>?, totals: List<KindTotal>, base
     var income = 0L
     var missing = 0
     for (r in rows) {
-        if (!r.kind.isFlow) continue
-        val v = Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base)
+        val minor = r.statMinor ?: continue
+        val v = Fx.toBase(minor, r.currency, r.rateToBase, r.baseCurrency, base)
         when {
             v == null -> missing++
             r.kind == TxKind.EXPENSE -> expense += v
@@ -311,7 +309,7 @@ private fun expenseSplit(rows: List<TransactionRow>, base: String): List<Pair<St
     val sums = LinkedHashMap<String, Long>()
     for (r in rows) {
         if (r.kind != TxKind.EXPENSE) continue
-        val v = Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base) ?: continue
+        val v = Fx.toBase(r.statMinor ?: continue, r.currency, r.rateToBase, r.baseCurrency, base) ?: continue
         val cur = r.currency.uppercase()
         sums[cur] = (sums[cur] ?: 0L) + v
     }
@@ -327,7 +325,7 @@ private fun dailyExpense(rows: List<TransactionRow>, base: String, month: YearMo
         if (r.kind != TxKind.EXPENSE) continue
         val day = Instant.ofEpochMilli(r.occurredAt).atZone(zone).toLocalDate()
         if (YearMonth.from(day) != month) continue
-        val v = Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base) ?: continue
+        val v = Fx.toBase(r.statMinor ?: continue, r.currency, r.rateToBase, r.baseCurrency, base) ?: continue
         out[day.dayOfMonth - 1] += v
     }
     return out
@@ -542,9 +540,11 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
     }
     val where = if (r.kind == TxKind.TRANSFER) transferRoute.takeIf { r.merchant != null } else r.accountName
     val category = r.categoryName.takeIf { r.kind.isFlow && r.merchant != null }
+    // 冲减用的收入：标出冲减的是哪笔，不算收入
+    val offsetTag = if (r.offsetOfId != null) "冲减 " + (r.offsetTargetName ?: "一笔支出") else null
     // MD：分类 · 账户 · 备注（时间在金额下面）；HyperOS：时间 · 账户 · 备注
-    val sub = if (hyper) listOfNotNull(Fmt.time(r.occurredAt), where, r.note, originTag)
-    else listOfNotNull(category, where, r.note, originTag)
+    val sub = if (hyper) listOfNotNull(Fmt.time(r.occurredAt), offsetTag, where, r.note, originTag)
+    else listOfNotNull(offsetTag, category, where, r.note, originTag)
 
     // 主币种只显示数字，其他币种后面带币种
     val number = signedNumber(r.kind, r.amountMinor, r.currency)
@@ -581,7 +581,12 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
             val approx = if (converted && r.kind.isFlow && !r.currency.equals(base, ignoreCase = true)) {
                 Fx.toBase(r.amountMinor, r.currency, r.rateToBase, r.baseCurrency, base)?.let { "≈ " + Money.format(it, base) }
             } else null
-            val small = transferTo ?: if (hyper) approx else listOfNotNull(approx, Fmt.time(r.occurredAt)).joinToString(" · ")
+            // 被冲减过的支出：小字显示冲减后实际花了多少
+            val net = if (r.kind == TxKind.EXPENSE && r.offsetTotalMinor > 0) {
+                "冲减后 " + Money.format((r.amountMinor - r.offsetTotalMinor).coerceAtLeast(0), r.currency)
+            } else null
+            val small = transferTo ?: if (hyper) listOfNotNull(net, approx).joinToString(" · ").ifEmpty { null }
+            else listOfNotNull(net, approx, Fmt.time(r.occurredAt)).joinToString(" · ")
             if (small != null) {
                 Text(small, color = c.faint, fontSize = 10.sp, style = Tnum, maxLines = 1)
             }

@@ -13,7 +13,7 @@ import app.veksel.core.FallbackExtractor
  */
 enum class TxKind { EXPENSE, INCOME, TRANSFER, ADJUST }
 
-/** 算不算收支（统计、月度汇总只看这两种；转账和余额调整都不算） */
+/** 算不算收支（统计、月度汇总只看这两种；转账和余额调整都不算）。冲减用的收入另外排除，见 [TransactionRow.statMinor] */
 val TxKind.isFlow: Boolean get() = this == TxKind.EXPENSE || this == TxKind.INCOME
 
 /** 交易从哪来 */
@@ -77,6 +77,7 @@ data class ExchangeRate(
         Index("categoryId"),
         Index("occurredAt"),
         Index("rawCaptureId"),
+        Index("offsetOfId"),
     ],
 )
 data class TransactionEntity(
@@ -108,6 +109,13 @@ data class TransactionEntity(
     /** 来自通知时：规则来源 id 和版本 */
     val sourceId: String? = null,
     val ruleVersion: Int? = null,
+    /**
+     * 冲减：这笔收入（退款、报销、别人还我的钱）冲减的是哪笔支出。只有 [TxKind.INCOME] 用。
+     * 冲减用的收入不算收入，统计时从那笔支出里扣掉（扣在支出所在的月份和分类上）；账户余额照常加。
+     */
+    val offsetOfId: Long? = null,
+    /** 冲减多少：按被冲减那笔支出的币种（最小单位，正数）。同币种时等于这笔收入的金额 */
+    val offsetMinor: Long? = null,
 )
 
 /**
@@ -251,4 +259,23 @@ data class TransactionRow(
     val rateToBase: String?,
     val baseCurrency: String?,
     val categoryIcon: String?,
+    /** 这笔收入冲减的是哪笔支出 */
+    val offsetOfId: Long? = null,
+    /** 被冲减那笔支出的商户（没有商户时是分类名） */
+    val offsetTargetName: String? = null,
+    /** 这笔支出已经被冲减了多少（本币种），没被冲减是 0 */
+    val offsetTotalMinor: Long = 0,
 )
+
+/**
+ * 统计口径的金额（原币种）：支出扣掉被冲减的部分（不会小于 0）；冲减用的收入不算收入；
+ * 转账和余额调整不算（返回 null）。统计、月度汇总、日历、当日小计都用它。
+ */
+val TransactionRow.statMinor: Long? get() = when (kind) {
+    TxKind.EXPENSE -> (amountMinor - offsetTotalMinor).coerceAtLeast(0)
+    TxKind.INCOME -> if (offsetOfId == null) amountMinor else null
+    TxKind.TRANSFER, TxKind.ADJUST -> null
+}
+
+/** 算不算进统计（见 [statMinor]） */
+val TransactionRow.inStats: Boolean get() = statMinor != null

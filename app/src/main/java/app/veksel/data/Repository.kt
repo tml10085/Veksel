@@ -7,6 +7,7 @@ import app.veksel.core.FallbackExtractor
 import app.veksel.core.Fx
 import app.veksel.core.FxRate
 import app.veksel.core.MerchantMemoryKey
+import app.veksel.core.Money
 import app.veksel.core.NotificationText
 import app.veksel.core.ParseResult
 import app.veksel.core.RateBook
@@ -332,7 +333,7 @@ class Repository(
         if (current != null && current.status != PendingStatus.PENDING) {
             current.transactionId?.let { return@withTransaction it }
         }
-        val normalized = withLockedRate(normalizeTransferFields(draft)).copy(
+        val normalized = withLockedRate(normalizeOffset(normalizeTransferFields(draft))).copy(
             id = 0,
             origin = TxOrigin.NOTIFICATION,
             rawCaptureId = p.rawCaptureId,
@@ -369,11 +370,14 @@ class Repository(
     // ---------- 手动记账和账户 ----------
 
     suspend fun saveTransaction(t: TransactionEntity): Long = db.withTransaction {
-        val normalized = withLockedRate(normalizeTransferFields(t))
+        val normalized = withLockedRate(normalizeOffset(normalizeTransferFields(t)))
+        if (normalized.id != 0L) checkStillCoversOffsets(normalized)
         val id = if (normalized.id == 0L) {
             db.transactions().insert(normalized)
         } else {
             db.transactions().update(normalized)
+            // 支出改成了收入或转账：原来冲减它的收入变回普通收入
+            if (normalized.kind != TxKind.EXPENSE) db.transactions().clearOffsetsTo(normalized.id)
             normalized.id
         }
         recordMerchantMemory(normalized, isNew = t.id == 0L)
@@ -398,7 +402,67 @@ class Repository(
         }
     }
 
-    suspend fun deleteTransaction(id: Long) = db.transactions().delete(id)
+    /** 删一笔交易。删的是被冲减过的支出时，冲减它的收入变回普通收入（钱确实到账了，不能跟着删） */
+    suspend fun deleteTransaction(id: Long) = db.withTransaction {
+        db.transactions().clearOffsetsTo(id)
+        db.transactions().delete(id)
+    }
+
+    // ---------- 冲减（退款、报销、别人还我的钱） ----------
+
+    /**
+     * 检查并补全冲减字段：只有收入能冲减，冲减对象必须是另一笔支出；
+     * 同币种时冲减金额就是这笔收入的金额，跨币种时用 [TransactionEntity.offsetMinor]（那笔支出的币种）；
+     * 加上别的冲减不能超过那笔支出。
+     */
+    private suspend fun normalizeOffset(t: TransactionEntity): TransactionEntity {
+        if (t.kind != TxKind.INCOME || t.offsetOfId == null) return t.copy(offsetOfId = null, offsetMinor = null)
+        val target = db.transactions().get(t.offsetOfId)?.takeIf { it.kind == TxKind.EXPENSE && it.id != t.id }
+            ?: throw IllegalArgumentException("被冲减的那笔支出不在了，请重新选")
+        val minor = (if (target.currency.equals(t.currency, ignoreCase = true)) t.amountMinor else t.offsetMinor)
+            ?.takeIf { it > 0 } ?: throw IllegalArgumentException("跨币种冲减要填冲减多少（${target.currency}）")
+        val left = target.amountMinor - db.transactions().offsetTotal(target.id, excludeId = t.id)
+        require(minor <= left) {
+            "超过了那笔支出还没冲减的部分（还剩 ${Money.format(left.coerceAtLeast(0), target.currency)} ${target.currency}）"
+        }
+        return t.copy(offsetMinor = minor)
+    }
+
+    /** 改一笔被冲减过的支出时，金额不能小于已经冲减的部分（换了币种也不行） */
+    private suspend fun checkStillCoversOffsets(t: TransactionEntity) {
+        if (t.kind != TxKind.EXPENSE) return
+        val covered = db.transactions().offsetTotal(t.id, excludeId = 0)
+        if (covered == 0L) return
+        val old = db.transactions().get(t.id) ?: return
+        require(old.currency.equals(t.currency, ignoreCase = true)) { "这笔支出已经被冲减过，不能改币种；先取消那几笔冲减" }
+        require(t.amountMinor >= covered) {
+            "这笔支出已经被冲减了 ${Money.format(covered, t.currency)} ${t.currency}，金额不能比它小"
+        }
+    }
+
+    /**
+     * 可以被冲减的支出：这笔收入之前 [OFFSET_LOOKBACK_DAYS] 天到之后 7 天（先垫钱后报销、先付款后退款都在这个范围），
+     * 还没被冲减完的。新的在前。
+     */
+    suspend fun offsetCandidates(incomeAt: Long): List<TransactionRow> {
+        val day = 24 * 60 * 60_000L
+        return db.transactions().expensesBetween(incomeAt - OFFSET_LOOKBACK_DAYS * day, incomeAt + 7 * day)
+            .filter { it.amountMinor > it.offsetTotalMinor }
+    }
+
+    /** 被冲减的那笔支出（编辑页显示用） */
+    suspend fun offsetTarget(expenseId: Long): TransactionRow? =
+        db.transactions().expenseRow(expenseId)
+
+    fun observeOffsetsOf(expenseId: Long): Flow<List<TransactionRow>> = db.transactions().observeOffsetsOf(expenseId)
+
+    /** 跨币种冲减的参考金额：按收入那天的汇率把收入金额换成支出的币种；没有汇率返回 null */
+    suspend fun suggestOffsetMinor(incomeMinor: Long, incomeCurrency: String, incomeAt: Long, expenseCurrency: String): Long? {
+        if (incomeCurrency.equals(expenseCurrency, ignoreCase = true)) return incomeMinor
+        val day = dayOf(incomeAt)
+        val r = rateBookAround(day).rate(incomeCurrency, expenseCurrency, day) ?: return null
+        return Fx.convertMinor(incomeMinor, incomeCurrency, r, expenseCurrency)
+    }
 
     /** 账户现在的余额（和账户页显示的同一个算法） */
     suspend fun balanceOf(accountId: Long): Long =
@@ -691,3 +755,6 @@ class Repository(
     }
 
 }
+
+/** 冲减候选往前找多少天 */
+private const val OFFSET_LOOKBACK_DAYS = 180L

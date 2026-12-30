@@ -17,7 +17,8 @@ import androidx.lifecycle.ViewModel
 /** 页面。首页带底部三个标签，其余页面压在它上面，按返回键退回。 */
 sealed interface Route {
     data object Home : Route
-    data class EditTx(val txId: Long = 0, val pendingId: Long = 0) : Route
+    /** [offset]：打开后直接弹出「选被冲减的支出」（待确认卡上点「是还我的钱」） */
+    data class EditTx(val txId: Long = 0, val pendingId: Long = 0, val offset: Boolean = false) : Route
     data class EditAccount(val id: Long = 0) : Route
     data object Debug : Route
     data class RawDetail(val id: Long) : Route
@@ -90,7 +91,7 @@ private fun AppRoot(nav: NavState) {
     BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
     when (top) {
         Route.Home -> HomeScreen(nav)
-        is Route.EditTx -> TransactionEditScreen(top.txId, top.pendingId, onDone = nav::pop)
+        is Route.EditTx -> TransactionEditScreen(top.txId, top.pendingId, openOffset = top.offset, onDone = nav::pop)
         is Route.EditAccount -> AccountEditScreen(top.id, onDone = nav::pop)
         Route.Debug -> DebugScreen(onBack = nav::pop, onOpen = { nav.push(Route.RawDetail(it)) })
         is Route.RawDetail -> RawDetailScreen(top.id, onBack = nav::pop)

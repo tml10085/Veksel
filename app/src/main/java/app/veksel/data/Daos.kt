@@ -144,11 +144,15 @@ interface TransactionDao {
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
                t.merchant, t.note, t.occurredAt, t.origin,
                a.name AS accountName, c.name AS categoryName,
-               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon
+               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
+               t.offsetOfId, COALESCE(te.merchant, tc.name) AS offsetTargetName,
+               COALESCE((SELECT SUM(o.offsetMinor) FROM transactions o WHERE o.offsetOfId = t.id), 0) AS offsetTotalMinor
         FROM transactions t
         JOIN accounts a ON a.id = t.accountId
         LEFT JOIN accounts a2 ON a2.id = t.toAccountId
         LEFT JOIN categories c ON c.id = t.categoryId
+        LEFT JOIN transactions te ON te.id = t.offsetOfId
+        LEFT JOIN categories tc ON tc.id = te.categoryId
         ORDER BY t.occurredAt DESC, t.id DESC
         LIMIT :limit
         """
@@ -162,26 +166,105 @@ interface TransactionDao {
                t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
                t.merchant, t.note, t.occurredAt, t.origin,
                a.name AS accountName, c.name AS categoryName,
-               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon
+               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
+               t.offsetOfId, COALESCE(te.merchant, tc.name) AS offsetTargetName,
+               COALESCE((SELECT SUM(o.offsetMinor) FROM transactions o WHERE o.offsetOfId = t.id), 0) AS offsetTotalMinor
         FROM transactions t
         JOIN accounts a ON a.id = t.accountId
         LEFT JOIN accounts a2 ON a2.id = t.toAccountId
         LEFT JOIN categories c ON c.id = t.categoryId
+        LEFT JOIN transactions te ON te.id = t.offsetOfId
+        LEFT JOIN categories tc ON tc.id = te.categoryId
         WHERE t.occurredAt >= :from AND t.occurredAt < :to
         ORDER BY t.occurredAt DESC, t.id DESC
         """
     )
     fun observeRowsBetween(from: Long, to: Long): Flow<List<TransactionRow>>
 
-    /** 某段时间按类型和币种汇总的支出/收入（不含转账和余额调整，不折算汇率） */
+    /**
+     * 某段时间按类型和币种汇总的支出/收入（不含转账和余额调整，不折算汇率）。
+     * 支出扣掉被冲减的部分；冲减用的收入不算（和 [statMinor] 同一个口径）。
+     */
     @Query(
         """
-        SELECT kind, currency, SUM(amountMinor) AS totalMinor FROM transactions
-        WHERE occurredAt >= :from AND occurredAt < :to AND kind IN ('EXPENSE', 'INCOME')
-        GROUP BY kind, currency
+        SELECT t.kind AS kind, t.currency AS currency,
+               SUM(MAX(0, t.amountMinor - COALESCE((SELECT SUM(o.offsetMinor) FROM transactions o WHERE o.offsetOfId = t.id), 0))) AS totalMinor
+        FROM transactions t
+        WHERE t.occurredAt >= :from AND t.occurredAt < :to AND t.kind IN ('EXPENSE', 'INCOME') AND t.offsetOfId IS NULL
+        GROUP BY t.kind, t.currency
         """
     )
     fun observeTotals(from: Long, to: Long): Flow<List<KindTotal>>
+
+    /** 冲减：选被冲减的支出用。一段时间里的支出，新的在前 */
+    @Query(
+        """
+        SELECT t.id, t.kind, t.amountMinor, t.currency,
+               t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.merchant, t.note, t.occurredAt, t.origin,
+               a.name AS accountName, c.name AS categoryName,
+               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
+               t.offsetOfId, NULL AS offsetTargetName,
+               COALESCE((SELECT SUM(o.offsetMinor) FROM transactions o WHERE o.offsetOfId = t.id), 0) AS offsetTotalMinor
+        FROM transactions t
+        JOIN accounts a ON a.id = t.accountId
+        LEFT JOIN accounts a2 ON a2.id = t.toAccountId
+        LEFT JOIN categories c ON c.id = t.categoryId
+        WHERE t.kind = 'EXPENSE' AND t.occurredAt >= :from AND t.occurredAt < :to
+        ORDER BY t.occurredAt DESC, t.id DESC
+        LIMIT 500
+        """
+    )
+    suspend fun expensesBetween(from: Long, to: Long): List<TransactionRow>
+
+    /** 一笔支出（带已冲减多少） */
+    @Query(
+        """
+        SELECT t.id, t.kind, t.amountMinor, t.currency,
+               t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.merchant, t.note, t.occurredAt, t.origin,
+               a.name AS accountName, c.name AS categoryName,
+               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
+               t.offsetOfId, NULL AS offsetTargetName,
+               COALESCE((SELECT SUM(o.offsetMinor) FROM transactions o WHERE o.offsetOfId = t.id), 0) AS offsetTotalMinor
+        FROM transactions t
+        JOIN accounts a ON a.id = t.accountId
+        LEFT JOIN accounts a2 ON a2.id = t.toAccountId
+        LEFT JOIN categories c ON c.id = t.categoryId
+        WHERE t.id = :id AND t.kind = 'EXPENSE'
+        """
+    )
+    suspend fun expenseRow(id: Long): TransactionRow?
+
+    /** 冲减了这笔支出的收入。这里的 offsetTotalMinor 是每笔冲减了多少（按支出的币种） */
+    @Query(
+        """
+        SELECT t.id, t.kind, t.amountMinor, t.currency,
+               t.toAccountId, a2.name AS toAccountName, a2.currency AS toAccountCurrency, t.toAmountMinor,
+               t.merchant, t.note, t.occurredAt, t.origin,
+               a.name AS accountName, c.name AS categoryName,
+               t.accountId, t.categoryId, t.rateToBase, t.baseCurrency, c.icon AS categoryIcon,
+               t.offsetOfId, NULL AS offsetTargetName, COALESCE(t.offsetMinor, 0) AS offsetTotalMinor
+        FROM transactions t
+        JOIN accounts a ON a.id = t.accountId
+        LEFT JOIN accounts a2 ON a2.id = t.toAccountId
+        LEFT JOIN categories c ON c.id = t.categoryId
+        WHERE t.offsetOfId = :expenseId
+        ORDER BY t.occurredAt, t.id
+        """
+    )
+    fun observeOffsetsOf(expenseId: Long): Flow<List<TransactionRow>>
+
+    /** 这笔支出已经被冲减了多少（不算 [excludeId] 这笔，改一笔冲减时用） */
+    @Query("SELECT COALESCE(SUM(offsetMinor), 0) FROM transactions WHERE offsetOfId = :expenseId AND id != :excludeId")
+    suspend fun offsetTotal(expenseId: Long, excludeId: Long): Long
+
+    /** 支出删掉或改成别的类型时：冲减它的收入变回普通收入 */
+    @Query("UPDATE transactions SET offsetOfId = NULL, offsetMinor = NULL WHERE offsetOfId = :expenseId")
+    suspend fun clearOffsetsTo(expenseId: Long)
+
+    @Query("UPDATE transactions SET offsetOfId = :target, offsetMinor = :minor WHERE id = :id")
+    suspend fun setOffset(id: Long, target: Long?, minor: Long?)
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun get(id: Long): TransactionEntity?

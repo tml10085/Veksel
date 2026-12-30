@@ -55,7 +55,8 @@ import app.veksel.data.Account
 import app.veksel.data.Category
 import app.veksel.data.TransactionRow
 import app.veksel.data.TxKind
-import app.veksel.data.isFlow
+import app.veksel.data.inStats
+import app.veksel.data.statMinor
 import app.veksel.vekselApp
 import java.math.RoundingMode
 import java.time.Instant
@@ -129,14 +130,14 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val kw = keyword.trim()
     val filtered = remember(rows, accountId, currency, kw) {
         rows.orEmpty().filter { r ->
-            r.kind.isFlow &&
+            r.inStats &&
                 (accountId == 0L || r.accountId == accountId) &&
                 (currency.isEmpty() || r.currency.equals(currency, ignoreCase = true)) &&
                 (kw.isEmpty() || listOfNotNull(r.merchant, r.note, r.categoryName, r.accountName).any { it.contains(kw, ignoreCase = true) })
         }
     }
     val conv = remember(filtered, base) {
-        filtered.map { Conv(it, Fx.toBase(it.amountMinor, it.currency, it.rateToBase, it.baseCurrency, base)) }
+        filtered.map { Conv(it, Fx.toBase(it.statMinor ?: 0L, it.currency, it.rateToBase, it.baseCurrency, base)) }
     }
     val catById = remember(categories) { categories.associateBy { it.id } }
     val currencies = remember(rows, accounts) {
@@ -342,8 +343,8 @@ private fun Overview(conv: List<Conv>, base: String, label: String, days: Int?) 
     val foreign = conv.filter { !it.row.currency.equals(base, ignoreCase = true) }
         .groupBy { it.row.currency.uppercase() }
         .map { (cur, list) ->
-            val e = list.filter { it.row.kind == TxKind.EXPENSE }.sumOf { it.row.amountMinor }
-            val i = list.filter { it.row.kind == TxKind.INCOME }.sumOf { it.row.amountMinor }
+            val e = list.filter { it.row.kind == TxKind.EXPENSE }.sumOf { it.row.statMinor ?: 0L }
+            val i = list.filter { it.row.kind == TxKind.INCOME }.sumOf { it.row.statMinor ?: 0L }
             cur to (e to i)
         }
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {

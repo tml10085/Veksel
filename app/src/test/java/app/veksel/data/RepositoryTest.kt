@@ -248,7 +248,7 @@ class RepositoryTest {
         }
 
         val migrated = Room.databaseBuilder(ctx, AppDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
         try {
@@ -265,6 +265,9 @@ class RepositoryTest {
             // v4：汇率表是空的；旧交易没锁汇率
             assertTrue(migrated.exchangeRates().all().isEmpty())
             assertNull(tx.rateToBase)
+            // v5：冲减字段是空的
+            assertNull(tx.offsetOfId)
+            assertNull(tx.offsetMinor)
         } finally {
             migrated.close()
             dbFile.delete()

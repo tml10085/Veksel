@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CardAccount::class,
         ExchangeRate::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -180,6 +180,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4 → v5（只做加法）：transactions 加冲减字段 offsetOfId（冲减哪笔支出）、offsetMinor（冲减多少）和索引。
+         * 不加外键（要重建整张表）：删支出时由 Repository 把指向它的冲减清掉。
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `offsetOfId` INTEGER")
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `offsetMinor` INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_offsetOfId` ON `transactions` (`offsetOfId`)")
+            }
+        }
+
         private fun rekeyMerchantMemories(db: SupportSQLiteDatabase) {
             val rows = mutableListOf<MerchantMemory>()
             db.query("SELECT `id`, `merchantKey`, `sourceId`, `categoryId`, `accountId`, `hitCount`, `updatedAt` FROM `merchant_memories`").use { c ->
@@ -208,7 +220,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun open(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "veksel.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

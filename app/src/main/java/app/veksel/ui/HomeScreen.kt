@@ -155,10 +155,10 @@ fun HomeScreen(nav: NavState) {
                 fontWeight = FontWeight.Bold, color = c.text)
             PendingTab(
                 Modifier.fillMaxWidth(),
-                onEdit = { id ->
+                onEdit = { id, offset ->
                     scope.launch { sheet.hide() }.invokeOnCompletion {
                         showPending = false
-                        nav.push(Route.EditTx(pendingId = id))
+                        nav.push(Route.EditTx(pendingId = id, offset = offset))
                     }
                 },
             )

@@ -100,6 +100,8 @@ data class Backup(
                     origin = runCatching { TxOrigin.valueOf(o.getString("origin")) }.getOrDefault(TxOrigin.MANUAL),
                     sourceId = o.stringOrNull("sourceId"),
                     ruleVersion = o.intOrNull("ruleVersion"),
+                    offsetOfId = o.longOrNull("offsetOfId"),
+                    offsetMinor = o.longOrNull("offsetMinor"),
                 )
                 if ((t.amountMinor < 0 && t.kind != TxKind.ADJUST) || (t.toAmountMinor ?: 0) < 0) throw BackupFormatException("有一笔交易金额是负数")
                 if (t.accountId !in accountIds) throw BackupFormatException("有交易记在一个备份里没有的账户上")
@@ -107,6 +109,12 @@ data class Backup(
                 t
             }
             transactions.uniqueIds("交易") { it.id }
+            // 冲减对象不在备份里、不是支出、或者金额不对：只去掉这层关系，这笔收入照样恢复
+            val expenseIds = transactions.filter { it.kind == TxKind.EXPENSE }.mapTo(HashSet()) { it.id }
+            val checkedTransactions = transactions.map { t ->
+                val ok = t.offsetOfId != null && t.kind == TxKind.INCOME && t.offsetOfId in expenseIds && (t.offsetMinor ?: 0) > 0
+                if (ok || t.offsetOfId == null && t.offsetMinor == null) t else t.copy(offsetOfId = null, offsetMinor = null)
+            }
 
             val memories = root.optJSONArray("merchantMemories").objects("商户记忆") { o ->
                 MerchantMemory(
@@ -143,7 +151,7 @@ data class Backup(
 
             val base = root.stringOrNull("baseCurrency")?.uppercase()?.takeIf { Money.isKnownCurrency(it) }
             return Backup(version, root.optLong("exportedAt", 0), base, accounts, categories, rates,
-                transactions, memories, cards, pending)
+                checkedTransactions, memories, cards, pending)
         }
 
         private fun JSONObject.arr(key: String): JSONArray =
@@ -273,9 +281,13 @@ class Restorer(private val db: AppDatabase) {
         if (b.manualRates.isNotEmpty()) db.exchangeRates().upsert(b.manualRates.map { it.copy(updatedAt = now) })
 
         // 交易：类型、金额、币种、时间（到毫秒）、账户都一样就算已有
-        val seen = db.transactions().all().mapTo(HashSet()) { it.restoreKey() }
+        val seen = HashMap<String, Long>()
+        db.transactions().all().forEach { seen.putIfAbsent(it.restoreKey(), it.id) }
         var added = 0
         var skipped = 0
+        // 备份里的交易 id → 手机上的 id（跳过的重复交易对到手机上已有的那笔），最后用来接上冲减关系
+        val txMap = HashMap<Long, Long>()
+        val newOffsets = mutableListOf<TransactionEntity>()
         b.transactions.forEach { t ->
             val mapped = t.copy(
                 id = 0,
@@ -283,11 +295,30 @@ class Restorer(private val db: AppDatabase) {
                 toAccountId = t.toAccountId?.let { accountMap.getValue(it) },
                 categoryId = t.categoryId?.let { categoryMap[it] },
                 rawCaptureId = null,
+                offsetOfId = null,
+                offsetMinor = null,
             )
-            if (seen.add(mapped.restoreKey())) {
-                db.transactions().insert(mapped)
+            val key = mapped.restoreKey()
+            val existing = seen[key]
+            if (existing == null) {
+                val id = db.transactions().insert(mapped)
+                seen[key] = id
+                txMap[t.id] = id
+                if (t.offsetOfId != null) newOffsets += t.copy(id = id)
                 added++
-            } else skipped++
+            } else {
+                txMap[t.id] = existing
+                skipped++
+            }
+        }
+        // 只给新加进来的收入接冲减；接上以后超过那笔支出的（手机上已经冲减过）就不接
+        newOffsets.forEach { t ->
+            val target = txMap[t.offsetOfId!!] ?: return@forEach
+            val expense = db.transactions().get(target)?.takeIf { it.kind == TxKind.EXPENSE } ?: return@forEach
+            val minor = t.offsetMinor ?: return@forEach
+            if (db.transactions().offsetTotal(target, excludeId = t.id) + minor <= expense.amountMinor) {
+                db.transactions().setOffset(t.id, target, minor)
+            }
         }
 
         // 记忆：已经有的不覆盖（现在手机上的更新）
