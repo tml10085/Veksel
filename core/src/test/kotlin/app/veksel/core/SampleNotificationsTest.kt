@@ -72,6 +72,30 @@ class SampleNotificationsTest {
         assertFalse(engine.shouldCapture(NotificationText(pkg, "张三", null, "微信支付\n已支付¥123.00")))
     }
 
+    /**
+     * 手机上的 MobilePay 通知：金额和 kr. 之间可能是不换行空格，名字和金额两边可能有方向控制符（U+2068/U+2069）。
+     * 复制出来的样本里看不见这些字符，所以在这里补上各种写法。
+     */
+    @Test fun mobilePayWithInvisibleCharacters() {
+        val pkg = "dk.danskebank.mobilepay"
+        val variants = listOf(
+            "Z sent you 931\u00A0kr. 💰",
+            "Z sent you 931\u202Fkr. 💰",
+            "\u2068Z\u2069 sent you \u2068931 kr.\u2069 💰",
+            "Z\u00A0sent\u00A0you\u00A0931\u00A0kr.",
+            "Z sent you 1.234,50\u00A0kr. 💰",
+        )
+        val expected = listOf(93100L, 93100L, 93100L, 93100L, 123450L)
+        variants.zip(expected).forEach { (text, minor) ->
+            val tx = (engine.parse(NotificationText(pkg, "You've got money", text, text)) as? ParseResult.Parsed)?.tx
+                ?: run { fail("没认出来：${text.map { "%04X".format(it.code) }}"); return }
+            assertEquals(text, minor, tx.amountMinor)
+            assertEquals(text, "DKK", tx.currency)
+            assertEquals(text, "Z", tx.merchant)
+            assertEquals(text, Direction.INCOME, tx.direction)
+        }
+    }
+
     @Test fun samplesParseAsExpected() {
         for ((file, s) in samples()) {
             val n = NotificationText(s.packageName, s.title, s.text, s.bigText)

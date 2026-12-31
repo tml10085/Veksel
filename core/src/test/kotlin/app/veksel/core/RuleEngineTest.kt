@@ -105,4 +105,10 @@ class RuleEngineTest {
         assertEquals(Direction.INCOME, r.patterns.single().direction)
         assertEquals(DecimalSeparator.COMMA, r.patterns.single().decimalSeparator)
     }
+
+    @Test fun invisibleCharactersAreCleanedBeforeMatching() {
+        assertEquals("Z sent you 931 kr.", NotificationText.cleanForMatching("\u2068Z\u2069 sent you 931\u00A0kr.\u200B"))
+        assertEquals("1 234,50 kr", NotificationText.cleanForMatching("1\u202F234,50\u2009kr"))
+        assertEquals("a\nb", NotificationText.cleanForMatching("a\nb"))
+    }
 }

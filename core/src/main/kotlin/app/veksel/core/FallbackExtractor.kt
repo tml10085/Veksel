@@ -32,7 +32,7 @@ object FallbackExtractor {
     )
 
     /** 出现这些词时按收入算（方向错了用户在核对时改就行） */
-    private val incomeHints = Regex("""收款|到账|收到|退款|refund|received|modtaget|indbetaling""", RegexOption.IGNORE_CASE)
+    private val incomeHints = Regex("""收款|到账|收到|退款|refund|received|sent you|got money|modtaget|indbetaling|sendt dig""", RegexOption.IGNORE_CASE)
 
     private data class Candidate(val amountMinor: Long, val currency: String)
 

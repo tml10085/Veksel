@@ -8,11 +8,27 @@ data class NotificationText(
     /** 展开后的长文本（BigTextStyle），有就优先用 */
     val bigText: String? = null,
 ) {
-    /** 规则匹配用的文字：标题 + 换行 + 正文 */
-    fun matchInput(): String = listOfNotNull(
+    /**
+     * 规则匹配用的文字：标题 + 换行 + 正文，再清理掉看不见的字符（见 [cleanForMatching]）。
+     * 只影响匹配，存进数据库的原文不变。
+     */
+    fun matchInput(): String = cleanForMatching(listOfNotNull(
         title?.takeIf { it.isNotBlank() },
         (bigText?.takeIf { it.isNotBlank() } ?: text)?.takeIf { it.isNotBlank() },
-    ).joinToString("\n")
+    ).joinToString("\n"))
+
+    companion object {
+        /** 零宽字符、软连字符、方向控制符（Android 拼字符串时常在名字和金额两边加 U+2068/U+2069） */
+        private val invisible = Regex("""[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]""")
+        /** 各种看起来像空格的字符：不换行空格（"931\u00A0kr."）、窄不换行空格、数字空格、全角空格等 */
+        private val spaces = Regex("""[\u00A0\u2000-\u200A\u202F\u205F\u3000]""")
+
+        /**
+         * 通知里金额和「kr.」之间常是不换行空格，名字两边常有方向控制符，肉眼和复制出来的样本都看不出来，
+         * 规则里的普通空格和 \s 却不认。匹配前统一：看不见的删掉，像空格的换成普通空格。
+         */
+        fun cleanForMatching(s: String): String = s.replace(invisible, "").replace(spaces, " ")
+    }
 }
 
 data class ParsedTransaction(

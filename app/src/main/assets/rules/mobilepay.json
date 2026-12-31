@@ -1,14 +1,16 @@
 {
   "id": "mobilepay",
   "name": "MobilePay",
-  "packages": ["dk.danskebank.mobilepay"],
-  "version": 2,
-  "notes": "v2：按 samples/notifications/mobilepay/ 的样本写（1 条收款，英文界面：标题「You've got money」，正文「<付款人> sent you 0.99 kr. 💰」）。付款不推通知，只有收款。付款人记在商户栏。小数点用 AUTO：英文界面样本是 0.99，但大额时是 1,234.50 还是 1.234,50 没见过，两种都能读（只有「1.234」这种恰好三位的会当成千位）。丹麦语界面、整数金额（有没有 ,00）没有样本。",
+  "packages": [
+    "dk.danskebank.mobilepay"
+  ],
+  "version": 3,
+  "notes": "v3：第 2 条真实样本（整数金额「931 kr.」，没有 ,00）。手机上没认出来，原因多半是金额和 kr. 之间是不换行空格、或名字两边有看不见的方向控制符；现在引擎匹配前会统一清掉这些字符（NotificationText.cleanForMatching），规则里空格也放宽成可以有多个。v2：按 samples/notifications/mobilepay/ 的样本写（英文界面：标题「You've got money」，正文「<付款人> sent you 0.99 kr. 💰」）。付款不推通知，只有收款。付款人记在商户栏。小数点用 AUTO：大额时是 1,234.50 还是 1.234,50 没见过，两种都能读（只有「1.234」这种恰好三位的会当成千位）。丹麦语界面没有样本。",
   "patterns": [
     {
       "id": "received-en",
       "direction": "income",
-      "regex": "(?:^|\\n)(?<merchant>[^\\n]+?) sent you (?<amount>[0-9](?:[0-9.,\\u00A0 ]*[0-9])?) ?kr\\.?",
+      "regex": "(?:^|\\n)(?<merchant>[^\\n]+?) +sent you +(?<amount>[0-9](?:[0-9., ]*[0-9])?) *kr\\.?",
       "defaultCurrency": "DKK",
       "decimalSeparator": "AUTO"
     }

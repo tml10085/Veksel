@@ -54,5 +54,6 @@ class FallbackExtractorTest {
     @Test fun incomeWordsFlipDirection() {
         assertEquals(Direction.INCOME, extract("微信支付", "收款到账¥5.00")!!.direction)
         assertEquals(Direction.INCOME, extract("Revolut", "Refund EUR 3.50")!!.direction)
+        assertEquals(Direction.INCOME, extract("You've got money", "Z sent you 931\u00A0kr.")!!.direction)
     }
 }
