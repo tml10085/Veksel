@@ -312,3 +312,26 @@ val TransactionRow.statMinor: Long? get() = when (kind) {
 
 /** 算不算进统计（见 [statMinor]） */
 val TransactionRow.inStats: Boolean get() = statMinor != null
+
+/**
+ * 这笔交易让 [accountId] 这个账户的余额变了多少（账户币种，带正负号），和余额查询（AccountDao.observeBalances）同一套算法：
+ * - 本账户付出的同币种支出 / 转出扣减，收入加，余额调整按自带的正负号加；
+ * - 外币支出 / 收入按「账户实际扣款 / 入账」算，没填返回 null（不算进余额）；
+ * - 转入本账户的加转入金额（同币种没填时取转出金额）。
+ * 和这个账户无关的交易也返回 null。
+ */
+fun TransactionRow.balanceDelta(accountId: Long): Long? {
+    if (this.accountId == accountId) {
+        val sign = if (kind == TxKind.INCOME || kind == TxKind.ADJUST) 1 else -1
+        val accCur = accountCurrency
+        return when {
+            accCur == null || currency == accCur -> sign * amountMinor
+            (kind == TxKind.EXPENSE || kind == TxKind.INCOME) && accountAmountMinor != null -> sign * accountAmountMinor
+            else -> null
+        }
+    }
+    if (kind == TxKind.TRANSFER && toAccountId == accountId) {
+        return toAmountMinor ?: amountMinor.takeIf { toAccountCurrency == null || currency == toAccountCurrency }
+    }
+    return null
+}

@@ -20,6 +20,7 @@ sealed interface Route {
     /** [offset]：打开后直接弹出「选被冲减的支出」（待确认卡上点「是还我的钱」） */
     data class EditTx(val txId: Long = 0, val pendingId: Long = 0, val offset: Boolean = false) : Route
     data class EditAccount(val id: Long = 0) : Route
+    data class AccountDetail(val id: Long) : Route
     data object Debug : Route
     data class RawDetail(val id: Long) : Route
     data object Fx : Route
@@ -93,6 +94,11 @@ private fun AppRoot(nav: NavState) {
         Route.Home -> HomeScreen(nav)
         is Route.EditTx -> TransactionEditScreen(top.txId, top.pendingId, openOffset = top.offset, onDone = nav::pop)
         is Route.EditAccount -> AccountEditScreen(top.id, onDone = nav::pop)
+        is Route.AccountDetail -> AccountDetailScreen(
+            top.id, onBack = nav::pop,
+            onEdit = { nav.push(Route.EditAccount(top.id)) },
+            onOpen = { nav.push(Route.EditTx(txId = it)) },
+        )
         Route.Debug -> DebugScreen(onBack = nav::pop, onOpen = { nav.push(Route.RawDetail(it)) })
         is Route.RawDetail -> RawDetailScreen(top.id, onBack = nav::pop)
         Route.Fx -> FxScreen(onBack = nav::pop)

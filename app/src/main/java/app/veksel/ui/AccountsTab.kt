@@ -1,6 +1,14 @@
 package app.veksel.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import app.veksel.data.Account
+import app.veksel.data.AccountBalance
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,6 +48,7 @@ import app.veksel.vekselApp
 fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
     val repo = LocalContext.current.vekselApp.repo
     val c = V.colors
+    val hyper = V.hyper
     val accounts by remember { repo.accounts.observeActive() }.collectAsState(initial = emptyList())
     val balances by remember { repo.accounts.observeBalances() }.collectAsState(initial = emptyList())
     val byId = balances.associateBy { it.accountId }
@@ -59,12 +68,13 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
         item(key = "top") {
             VTopBar("账户") { VIconButton(VIcons.Plus, "新账户", onClick = onAdd) }
         }
-        if (groups.size > 1) item(key = "networth") {
-            var missing = 0
-            val total = groupTotals.sumOf { (cur, minor) ->
-                val r = rates[cur]
-                if (r == null) { missing++; 0L } else Fx.convertMinor(minor, cur, r, base)
-            }
+        // 净资产：各币种合计按今天的汇率折成主币种
+        val converted = groupTotals.map { (cur, minor) -> cur to rates[cur]?.let { Fx.convertMinor(minor, cur, it, base) } }
+        val missing = converted.count { it.second == null }
+        val total = converted.sumOf { it.second ?: 0L }
+        if (!hyper && accounts.isNotEmpty()) item(key = "networth") {
+            MdNetWorth(total, base, converted, missing, multi = groups.size > 1)
+        } else if (groups.size > 1) item(key = "networth") {
             VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("净资产 · 按今天的汇率折合", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
@@ -80,13 +90,22 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
         for ((currency, list) in groups) {
             val total = groupTotals.first { it.first == currency }.second
             item(key = "h$currency") {
-                SectionHeader(currency, money("合计 ${Money.format(total, currency)} $currency"))
+                if (hyper) SectionHeader(currency, money("合计 ${Money.format(total, currency)} $currency"))
+                else {
+                    val approx = converted.firstOrNull { it.first == currency }?.second?.takeIf { currency != base }
+                    MdGroupHeader(currency, money("合计 ${Money.format(total, currency)}" + (approx?.let { " · 约 ${Money.format(it, base)} $base" } ?: "")))
+                }
             }
             item(key = "g$currency") {
                 VCard {
                     list.forEachIndexed { i, a ->
-                        if (i > 0) VRowDivider(iconInset = 16.dp)
                         val b = byId[a.id]
+                        if (!hyper) {
+                            if (i > 0) TxDivider()
+                            MdAccountRow(a, b, a.sources().map { repo.rules.sourceName(it) }) { onOpen(a.id) }
+                            return@forEachIndexed
+                        }
+                        if (i > 0) VRowDivider(iconInset = 16.dp)
                         Row(
                             Modifier.fillMaxWidth().clickable { onOpen(a.id) }.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -123,5 +142,96 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- MD
+
+/** 灰阶：币种占比条不用彩色，免得和分类颜色抢 */
+private val SHARE_ALPHAS = listOf(1f, 0.5f, 0.26f, 0.14f)
+
+/** MD 净资产：大数字放在底色上，下面一条灰阶的币种占比条（只有一种币种时不画） */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun MdNetWorth(total: Long, base: String, byCurrency: List<Pair<String, Long?>>, missing: Int, multi: Boolean) {
+    val c = V.colors
+    val number = Money.format(total, base)
+    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (multi) "净资产 · 按今天的汇率折合 $base" else "净资产 · $base", color = c.muted, fontSize = 13.sp)
+            HideAmountsToggle(c.faint)
+        }
+        AmountText(number, null, c.text, if (number.length > 9) 38.sp else 46.sp, weight = FontWeight.Bold)
+        val parts = byCurrency.mapNotNull { (cur, v) -> v?.takeIf { it > 0 }?.let { cur to it } }
+        val sum = parts.sumOf { it.second }
+        if (multi && sum > 0 && parts.size > 1) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                parts.forEachIndexed { i, (_, v) ->
+                    Box(Modifier.weight(v.toFloat()).fillMaxHeight()
+                        .background(c.text.copy(alpha = SHARE_ALPHAS[i.coerceAtMost(SHARE_ALPHAS.lastIndex)])))
+                }
+            }
+            FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                parts.forEachIndexed { i, (cur, v) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape)
+                            .background(c.text.copy(alpha = SHARE_ALPHAS[i.coerceAtMost(SHARE_ALPHAS.lastIndex)])))
+                        Text(cur, color = c.muted, fontSize = 11.5.sp, modifier = Modifier.padding(start = 5.dp))
+                        Text("${Math.round(v * 100.0 / sum)}%", color = c.text, fontSize = 11.5.sp, style = Tnum,
+                            modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        }
+        if (missing > 0) Text("$missing 种币种没有汇率，没算进去", color = c.warnText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** MD 币种组头：币种代码 + 右边合计 */
+@Composable
+private fun MdGroupHeader(currency: String, trailing: String) {
+    val c = V.colors
+    Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 20.dp, top = 18.dp, bottom = 8.dp)) {
+        Text(currency, Modifier.alignByBaseline(), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        Text(trailing, Modifier.alignByBaseline().padding(start = 8.dp), color = c.muted, fontSize = 12.sp, style = Tnum, maxLines = 1)
+    }
+}
+
+/** MD 账户行：首字方块、名称、来源（灰字），右边余额 */
+@Composable
+private fun MdAccountRow(a: Account, b: AccountBalance?, sources: List<String>, onClick: () -> Unit) {
+    val c = V.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(c.text.copy(alpha = if (c.dark) 0.08f else 0.055f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(a.name.trim().take(1).uppercase(), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(a.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (sources.isEmpty()) "手动记账" else sources.joinToString(" · "), color = c.muted, fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+            if ((b?.otherCurrencyCount ?: 0) > 0) {
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(c.warnDot))
+                    Text("另有 ${b!!.otherCurrencyCount} 笔外币没算进余额", color = c.faint, fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+        }
+        AmountText(Money.format(b?.balanceMinor ?: a.initialBalanceMinor, a.currency), null, c.text, 16.sp)
     }
 }

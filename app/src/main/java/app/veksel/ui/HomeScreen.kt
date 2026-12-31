@@ -107,7 +107,7 @@ fun HomeScreen(nav: NavState) {
                 onReport = { nav.push(Route.Report) },
             )
             TAB_ACCOUNTS -> AccountsTab(
-                onOpen = { nav.push(Route.EditAccount(it)) },
+                onOpen = { nav.push(Route.AccountDetail(it)) },
                 onAdd = { nav.push(Route.EditAccount()) },
             )
             else -> SettingsTab(

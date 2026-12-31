@@ -162,6 +162,12 @@ object VIcons {
         moveTo(4f, 4f); lineTo(20f, 20f)
     }
 
+    /** 编辑：一支笔 */
+    val Edit: ImageVector = lineIcon("edit") {
+        moveTo(4f, 20f); horizontalLineToRelative(4f); lineTo(19f, 9f); lineToRelative(-4f, -4f); lineTo(4f, 16f); close()
+        moveTo(13f, 7f); lineToRelative(4f, 4f)
+    }
+
     /** 统计：三根柱子 */
     val Chart: ImageVector = lineIcon("chart") {
         moveTo(5f, 20f); verticalLineToRelative(-7f)
