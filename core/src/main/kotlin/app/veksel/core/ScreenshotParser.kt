@@ -62,10 +62,17 @@ object ScreenshotParser {
     // ------------------------------------------------------------ 单笔页
 
     private fun parseSingle(lines: List<OcrLine>, today: LocalDate, source: String?, pageCurrency: String?): ScreenshotTx? {
-        val amounts = lines.mapNotNull { l -> parseAmountLine(l.text)?.let { l to it } }
-        // 字最大的那个；一样大取靠上的
-        val (line, amt) = amounts.maxWithOrNull(compareBy<Pair<OcrLine, AmountMatch>> { it.first.height }.thenBy { -it.first.top })
-            ?: return null
+        // 大字号金额 OCR 常被拆成两段（「-200」「.00」），拼起来的行也算候选
+        val candidates = lines + mergedRows(lines)
+        val biggest = compareBy<Pair<OcrLine, AmountMatch>> { it.first.height }.thenBy { -it.first.top }
+        val strict = candidates.mapNotNull { l -> parseAmountLine(l.text)?.let { l to it } }
+        // 都没认出时退一步：带 +/- 号的整数（「-200」），只取全页字最大的那行
+        val tallest = lines.maxOf { it.height }
+        val relaxed = if (strict.isNotEmpty()) emptyList() else candidates.mapNotNull { l ->
+            if (l.height < tallest * 0.8) return@mapNotNull null
+            parseAmountLine(l.text, allowSignedInteger = true)?.let { l to it }
+        }
+        val (line, amt) = (strict.ifEmpty { relaxed }).maxWithOrNull(biggest) ?: return null
         val all = lines.joinToString("\n") { it.text }
         val direction = when {
             amt.sign == '+' -> Direction.INCOME
@@ -148,19 +155,55 @@ object ScreenshotParser {
 
     private data class AmountMatch(val value: BigDecimal, val sign: Char?, val currency: String?)
 
-    /** 整行只有一个金额（可带 +/-、货币符号或单位）才算；要有两位小数或货币符号，免得把年份、单号当金额 */
-    private fun parseAmountLine(text: String): AmountMatch? {
-        val m = AMOUNT_LINE.matchEntire(text.replace(" ", "")) ?: return null
+    /** 同一行上左右挨着的几段字拼成一行（只拼字高差不多、间隔不到两个字宽的） */
+    private fun mergedRows(lines: List<OcrLine>): List<OcrLine> {
+        val out = mutableListOf<OcrLine>()
+        val sorted = lines.sortedBy { it.left }
+        for (first in sorted) {
+            var cur = first
+            var merged = false
+            while (true) {
+                val next = sorted.filter {
+                    it.left >= cur.right - cur.height / 4 && it.left - cur.right < cur.height * 2 &&
+                        kotlin.math.abs(it.centerY - cur.centerY) < cur.height / 2 &&
+                        it.height > cur.height / 3
+                }.minByOrNull { it.left } ?: break
+                cur = OcrLine(cur.text + next.text, cur.left, minOf(cur.top, next.top), next.right, maxOf(cur.bottom, next.bottom))
+                merged = true
+            }
+            if (merged) out += cur
+        }
+        return out
+    }
+
+    /**
+     * 整行只有一个金额（可带 +/-、货币符号或单位）才算；要有两位小数或货币符号，免得把年份、单号当金额。
+     * [allowSignedInteger]：带 +/- 号的整数也算（只在别的都没认出时、对全页最大的字用）。
+     */
+    private fun parseAmountLine(text: String, allowSignedInteger: Boolean = false): AmountMatch? {
+        val m = AMOUNT_LINE.matchEntire(fixOcrAmount(text)) ?: return null
         val sign = (m.groupValues[1] + m.groupValues[3]).firstOrNull()
         val symbol = m.groupValues[2].ifEmpty { m.groupValues[5] }
         val number = m.groupValues[4]
         val hasDecimals = Regex("""[.,]\d{2}$""").containsMatchIn(number)
-        if (!hasDecimals && symbol.isEmpty()) return null
+        if (!hasDecimals && symbol.isEmpty() && !(allowSignedInteger && sign != null)) return null
         val currency = SYMBOLS[symbol.lowercase().trimEnd('.')]
         // 45,50（丹麦）和 1,234.56（人民币）都有：按 AmountParser 的规则猜小数点
         val value = AmountParser.parse(number)?.abs() ?: return null
         if (value.signum() <= 0) return null
         return AmountMatch(value, sign, currency)
+    }
+
+    /**
+     * 中文 OCR 认大号金额时常见的错：负号认成「一」「ー」「_」「~」，加号认成「十」，0 认成字母 O。
+     * 只改「看起来就是一个金额」的行，别的行原样返回。
+     */
+    fun fixOcrAmount(text: String): String {
+        var t = text.replace(" ", "")
+        t = OCR_MINUS.replace(t, "-")
+        t = OCR_PLUS.replace(t, "+")
+        if (OCR_LETTER_ZERO.matches(t) && t.any { it.isDigit() }) t = t.replace('O', '0').replace('o', '0')
+        return t
     }
 
     // ------------------------------------------------------------ 时间
@@ -218,6 +261,9 @@ object ScreenshotParser {
         """^([+-]?)(¥|￥|€|\$|£|kr\.?|DKK|CNY|RMB|EUR|USD)?([+-]?)(\d{1,3}(?:[,.]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(元|kr\.?|DKK|CNY|EUR)?$""",
         RegexOption.IGNORE_CASE,
     )
+    private val OCR_MINUS = Regex("""^[一ー_~〜](?=[¥￥€$£]?[\dOo])""")
+    private val OCR_PLUS = Regex("""^十(?=[¥￥€$£]?[\dOo])""")
+    private val OCR_LETTER_ZERO = Regex("""^[+-]?[¥￥€$£]?[\dOo]+(?:[.,][\dOo]{1,2})?(?:元)?$""")
     private val SYMBOLS = mapOf(
         "¥" to "CNY", "￥" to "CNY", "元" to "CNY", "cny" to "CNY", "rmb" to "CNY",
         "€" to "EUR", "eur" to "EUR", "$" to "USD", "usd" to "USD", "£" to "GBP",
