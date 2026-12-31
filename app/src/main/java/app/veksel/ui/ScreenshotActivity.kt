@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
+import app.veksel.BuildConfig
 import app.veksel.capture.ScreenshotOcr
 import app.veksel.core.Direction
 import app.veksel.core.Money
@@ -110,7 +112,8 @@ private class Candidate(
 
 private sealed interface OcrState {
     data class Working(val done: Int, val total: Int) : OcrState
-    data class Done(val pages: List<OcrPage>, val failed: Int) : OcrState
+    /** [errors]：打不开或识别失败的图片，每张一条错误说明（显示出来，可以复制给开发者） */
+    data class Done(val pages: List<OcrPage>, val errors: List<String>) : OcrState
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -130,11 +133,11 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
 
     LaunchedEffect(uris) {
         if (uris.isEmpty()) {
-            state = OcrState.Done(emptyList(), 0)
+            state = OcrState.Done(emptyList(), emptyList())
             return@LaunchedEffect
         }
         val pages = mutableListOf<OcrPage>()
-        var failed = 0
+        val errors = mutableListOf<String>()
         uris.forEachIndexed { i, uri ->
             try {
                 pages += ScreenshotOcr.read(context, uri)
@@ -142,7 +145,7 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
                 throw e
             } catch (e: Exception) {
                 Log.e("Screenshot", "识别失败", e)
-                failed++
+                errors += describeError(context, uri, e)
             }
             state = OcrState.Working(i + 1, uris.size)
         }
@@ -155,11 +158,11 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
             candidates += Candidate(tx, at, possibleDuplicate = cur != null && at != null && isRecorded(repo, tx, cur, at))
         }
         accountId = guessAccount(active, found.firstOrNull(), repo)?.id ?: 0L
-        state = OcrState.Done(pages, failed)
+        state = OcrState.Done(pages, errors)
 
         // 只有一笔、没记过：直接去速记面板
         val only = candidates.singleOrNull()
-        if (only != null && !only.possibleDuplicate && failed == 0) {
+        if (only != null && !only.possibleDuplicate && errors.isEmpty()) {
             context.startActivity(prefillIntent(context, only, null))
             onClose()
         }
@@ -178,7 +181,7 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
                 }
             }
             is OcrState.Done -> {
-                if (s.failed > 0) Text("有 ${s.failed} 张图片打不开或识别失败", color = c.muted, fontSize = 13.sp)
+                if (s.errors.isNotEmpty()) OcrErrors(s.errors)
                 if (candidates.isEmpty()) {
                     NothingFound(s.pages, onManual = {
                         context.startActivity(Intent(context, QuickRecordActivity::class.java))
@@ -257,6 +260,37 @@ private fun CandidateRow(cand: Candidate, account: Account?, onOpen: () -> Unit)
         }
         AmountText(signedNumber(kind, minor, cur.ifEmpty { "DKK" }), cur, amountColor(kind), 15.sp)
     }
+}
+
+/** 识别失败的原因：显示出来，可以一键复制发给开发者（只有错误信息和机型，没有图片和图里的文字） */
+@Composable
+private fun OcrErrors(errors: List<String>) {
+    val c = V.colors
+    val context = LocalContext.current
+    Text("有 ${errors.size} 张图片打不开或识别失败：", color = c.warnDot, fontSize = 13.sp)
+    Text(errors.joinToString("\n\n"), color = c.muted, fontSize = 11.sp, maxLines = 12)
+    TextButton(onClick = {
+        val report = "Veksel ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.SUPPORTED_ABIS.joinToString()}\n\n" +
+            errors.joinToString("\n\n")
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        cm.setPrimaryClip(ClipData.newPlainText("Veksel 截图识别错误", report))
+        Toast.makeText(context, "已复制错误信息", Toast.LENGTH_SHORT).show()
+    }) { Text("复制错误信息") }
+}
+
+/** 一张图的错误说明：图片类型 + 异常链（类名、信息）+ 最里层异常的前几行调用栈 */
+private fun describeError(context: Context, uri: Uri, e: Throwable): String = buildString {
+    append("图片类型：").append(runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "未知")
+    var t: Throwable? = e
+    var root = e
+    var depth = 0
+    while (t != null && depth < 5) {
+        append("\n").append(if (depth == 0) "" else "原因：").append(t.javaClass.name).append(": ").append(t.message ?: "")
+        root = t
+        t = t.cause
+        depth++
+    }
+    root.stackTrace.take(4).forEach { append("\n  at ").append(it) }
 }
 
 @Composable

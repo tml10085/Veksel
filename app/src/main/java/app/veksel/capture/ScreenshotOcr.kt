@@ -3,6 +3,8 @@ package app.veksel.capture
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.net.Uri
 import app.veksel.core.OcrLine
 import app.veksel.core.OcrPage
@@ -67,11 +69,27 @@ object ScreenshotOcr {
         }
     }
 
-    /** 宽度缩到 [MAX_WIDTH] 以内（手机截图一般 1080～1440，不用缩） */
+    /** 宽度缩到 [MAX_WIDTH] 以内（手机截图一般 1080～1440，不用缩）；BitmapFactory 打不开的（HEIF 等）再用 ImageDecoder 试一次 */
     private fun decode(context: Context, uri: Uri): Bitmap {
+        val first = runCatching { decodeWithFactory(context, uri) }
+        first.getOrNull()?.let { return it }
+        if (Build.VERSION.SDK_INT >= 28) {
+            runCatching {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    var sample = 1
+                    while (info.size.width / sample > MAX_WIDTH) sample *= 2
+                    if (sample > 1) decoder.setTargetSampleSize(sample)
+                }
+            }.getOrNull()?.let { return it }
+        }
+        throw first.exceptionOrNull() ?: IllegalStateException("打不开这张图片")
+    }
+
+    private fun decodeWithFactory(context: Context, uri: Uri): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("打不开这张图片")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("打不开这张图片（读不出尺寸）")
         var sample = 1
         while (bounds.outWidth / sample > MAX_WIDTH) sample *= 2
         val opts = BitmapFactory.Options().apply {
