@@ -222,7 +222,9 @@ fun SettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit)
 
         ExportCard()
 
-        Text("Veksel ${BuildConfig.VERSION_NAME} · 账单只存在本机" + if (fxOnline) "，联网只取汇率" else "，不联网",
+        UpdateEntry()
+
+        Text("Veksel ${BuildConfig.VERSION_NAME} · 账单只存在本机" + if (fxOnline) "，联网只取汇率和检查更新" else "，联网只检查更新",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 6.dp))
     }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 检测更新：下载好的 APK 放在缓存的 updates/ 里，只把这个目录交给系统安装界面读 -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

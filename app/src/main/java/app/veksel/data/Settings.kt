@@ -62,6 +62,26 @@ class Settings(context: Context) {
         _fxOnline.value = on
     }
 
+    private val _autoUpdateCheck = MutableStateFlow(prefs.getBoolean(KEY_UPDATE_AUTO, true))
+
+    /** 每天自动查一次有没有新版本（访问 api.github.com）。关掉后只有手动点「检查更新」才联网 */
+    val autoUpdateCheck: StateFlow<Boolean> = _autoUpdateCheck
+
+    fun setAutoUpdateCheck(on: Boolean) {
+        prefs.edit().putBoolean(KEY_UPDATE_AUTO, on).apply()
+        _autoUpdateCheck.value = on
+    }
+
+    /** 上次成功检查更新的时间 */
+    var updateCheckedAt: Long
+        get() = prefs.getLong(KEY_UPDATE_CHECKED_AT, 0L)
+        set(v) = prefs.edit().putLong(KEY_UPDATE_CHECKED_AT, v).apply()
+
+    /** 上次检查发现的新版本（UpdateCheck.encode 的 JSON），没有是 null */
+    var updateFound: String?
+        get() = prefs.getString(KEY_UPDATE_FOUND, null)
+        set(v) = prefs.edit().putString(KEY_UPDATE_FOUND, v).apply()
+
     private val _summaryConverted = MutableStateFlow(prefs.getBoolean(KEY_SUMMARY_CONVERTED, true))
 
     /** 账单页月度汇总：true 折成主币种一个数，false 按币种分开列 */
@@ -301,6 +321,9 @@ class Settings(context: Context) {
         const val KEY_AB_INTERVAL = "auto_backup_interval"
         const val KEY_AB_LAST = "auto_backup_last_at"
         const val KEY_AB_ERROR = "auto_backup_error"
+        const val KEY_UPDATE_AUTO = "update_auto_check"
+        const val KEY_UPDATE_CHECKED_AT = "update_checked_at"
+        const val KEY_UPDATE_FOUND = "update_found"
         const val QUICK_DRAFT_TTL_MILLIS = 30 * 60_000L
     }
 }

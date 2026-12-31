@@ -3,16 +3,18 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      权限只有这三项（见 README「权限」）：
+      权限只有这四项（见 README「权限」）：
       - 发通知：识别到交易后弹「记一笔 / 修改 / 忽略」确认通知
       - 开机自启：开机后请系统重新连接通知监听
-      - 联网：只用来从 api.frankfurter.dev 取汇率（设置里可关）
+      - 联网：从 api.frankfurter.dev 取汇率（设置里可关）；从 GitHub 检查和下载新版本（可关自动检查）
+      - 安装应用：检测到新版本后调起系统安装界面（用户 2026-12-31 同意；每次都要用户在系统界面确认）
       读取通知和快捷磁贴都不是应用申请的权限，由系统绑定时保护服务用。
-      不申请无障碍、悬浮窗、短信、安装应用。
+      不申请无障碍、悬浮窗、短信。
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- ML Kit 依赖的 Google datatransport（匿名使用统计上报）会带进这个权限：不要 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
@@ -115,6 +117,17 @@
             android:name=".system.AutoBackupJobService"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- 检测更新：把下载好的 APK 交给系统安装界面（只开放缓存里的 updates/ 目录） -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
 
         <receiver
             android:name=".capture.NotificationActionReceiver"

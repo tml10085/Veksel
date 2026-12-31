@@ -61,6 +61,10 @@ fun HomeScreen(nav: NavState) {
     val repo = context.vekselApp.repo
     val c = V.colors
     val pendingCount by remember { repo.observeOpenPendingCount() }.collectAsState(initial = 0)
+    val updater = context.vekselApp.updater
+    val update by updater.state.collectAsState()
+    // 回到 app 时也看看今天查过更新没有（进程一直活着时 onCreate 不会再跑）
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { updater.checkIfDue() }
     val tab = nav.tab.intValue.coerceIn(TAB_BILLS, TAB_ME)
     var showPending by rememberSaveable { mutableStateOf(false) }
     val haze = rememberHazeState()
@@ -133,7 +137,7 @@ fun HomeScreen(nav: NavState) {
             items = listOf(
                 NavItem("账单", VIcons.Bills, dot = pendingCount > 0),
                 NavItem("账户", VIcons.Accounts),
-                NavItem("我的", VIcons.Me),
+                NavItem("我的", VIcons.Me, dot = update.found != null),
             ),
             selected = tab,
             onSelect = { nav.tab.intValue = it },

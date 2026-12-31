@@ -9,6 +9,7 @@ import app.veksel.data.Repository
 import app.veksel.data.RuleStore
 import app.veksel.data.Settings
 import app.veksel.system.BackupScheduler
+import app.veksel.system.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +29,9 @@ class VekselApp : Application() {
 
     val autoBackup: AutoBackup by lazy { AutoBackup(this, repo, vault) }
 
+    /** 检测更新（GitHub Releases） */
+    val updater: Updater by lazy { Updater(this, repo.settings, appScope) }
+
     override fun onCreate() {
         super.onCreate()
         notifier.createChannel()
@@ -38,6 +42,8 @@ class VekselApp : Application() {
             // 自动备份：打开 app 时到期就备份一份，并确认系统定时任务还在
             runCatching { BackupScheduler.sync(this@VekselApp) }
             autoBackup.runIfDue()
+            // 每天最多自动查一次新版本（设置里可关）
+            updater.checkIfDue()
         }
     }
 }

@@ -81,7 +81,8 @@ jobs:
 
       - name: Rename APK
         if: github.event_name != 'pull_request'
-        run: cp app/build/outputs/apk/release/app-release.apk "Veksel-${{ inputs.version || github.run_number }}.apk"
+        # 正式版的文件名带上构建编号（Veksel-1.2.0-b52.apk），app 里检测更新时测试版靠它和自己的 versionCode 比较
+        run: cp app/build/outputs/apk/release/app-release.apk "Veksel-${{ inputs.version && format('{0}-b{1}', inputs.version, github.run_number) || github.run_number }}.apk"
 
       - name: Remove signing key
         if: always()
