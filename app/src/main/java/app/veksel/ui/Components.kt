@@ -168,6 +168,14 @@ object VIcons {
         moveTo(13f, 7f); lineToRelative(4f, 4f)
     }
 
+    /** 搜索：放大镜 */
+    val Search: ImageVector = lineIcon("search") {
+        moveTo(17f, 10.5f)
+        arcToRelative(6.5f, 6.5f, 0f, true, true, -13f, 0f)
+        arcToRelative(6.5f, 6.5f, 0f, true, true, 13f, 0f); close()
+        moveTo(15.2f, 15.2f); lineTo(20f, 20f)
+    }
+
     /** 统计：三根柱子 */
     val Chart: ImageVector = lineIcon("chart") {
         moveTo(5f, 20f); verticalLineToRelative(-7f)

@@ -77,7 +77,7 @@ private val SLICE_COLORS = listOf(
     Color(0xFF14B8A6), Color(0xFFEC4899), Color(0xFFB59A12), Color(0xFF0EA5E9), Color(0xFF8A8F98),
 )
 
-private data class Slice(
+internal data class Slice(
     val key: Long,
     val name: String,
     /** 给 CategoryIcon 找默认图标用的分类名 */
@@ -88,7 +88,7 @@ private data class Slice(
 )
 
 /** 一笔交易折成主币种后的金额（没汇率是 null） */
-private class Conv(val row: TransactionRow, val base: Long?)
+internal class Conv(val row: TransactionRow, val base: Long?)
 
 /**
  * 统计和日历。数据都折算成主币种（没汇率的单独提示），不算转账。
@@ -162,6 +162,14 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = subPageBottom())) {
         item(key = "top") {
+            val periodLabel = if (yearMode) "${month.year}年" else "${month.year}年${month.monthValue}月"
+            if (!V.hyper) {
+                VBackBar(if (view == ReportView.STATS) "统计" else "日历", onBack) {
+                    MdPeriodSwitch(periodLabel, if (yearMode) "上一年" else "上个月", if (yearMode) "下一年" else "下个月",
+                        canNext, onPrev = prev, onNext = next)
+                }
+                return@item
+            }
             VBackBar(
                 if (view == ReportView.STATS) "统计" else "日历", onBack,
                 subtitle = if (yearMode) "${month.year} 年" else "${month.year} 年 ${month.monthValue} 月",
@@ -171,6 +179,16 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             }
         }
         item(key = "view") {
+            if (!V.hyper) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MdPills(listOf(ReportView.STATS to "统计", ReportView.CALENDAR to "日历"), view, { view = it })
+                    Spacer(Modifier.weight(1f))
+                    if (view == ReportView.STATS) {
+                        MdPills(listOf(ReportPeriod.MONTH to "按月", ReportPeriod.YEAR to "按年"), period, { period = it })
+                    }
+                }
+                return@item
+            }
             Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 VSegmented(listOf(ReportView.STATS to "统计", ReportView.CALENDAR to "日历"), view, { view = it })
                 if (view == ReportView.STATS) {
@@ -179,6 +197,14 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             }
         }
         item(key = "filters") {
+            if (!V.hyper) {
+                MdFilterBar(
+                    accounts = accounts, accountId = accountId, onAccount = { accountId = it },
+                    currencies = currencies, currency = currency, onCurrency = { currency = it },
+                    keyword = keyword, onKeyword = { keyword = it },
+                )
+                return@item
+            }
             FilterBar(
                 accounts = accounts, accountId = accountId, onAccount = { accountId = it },
                 currencies = currencies, currency = currency, onCurrency = { currency = it },
@@ -190,6 +216,10 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
 
         if (view == ReportView.STATS) {
             item(key = "overview") {
+                if (!V.hyper) {
+                    MdOverview(conv, base, if (yearMode) "${month.year} 年" else "${month.monthValue} 月")
+                    return@item
+                }
                 Overview(conv, base, if (yearMode) "${month.year} 年" else "${month.monthValue} 月",
                     days = if (yearMode) null else if (month == thisMonth) today.dayOfMonth else month.lengthOfMonth())
             }
@@ -222,6 +252,26 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             }).sortedByDescending { it.amount }
 
             item(key = "donut") {
+                if (!V.hyper) {
+                    MdCategoryRanking(
+                        kind = kind, onKind = { kind = it },
+                        slices = slices,
+                        drilledName = dp?.let { catById[it]?.name ?: "未分类" },
+                        drilledCatName = dp?.let { catById[it]?.name },
+                        selectedChild = drillChild,
+                        base = base,
+                        onBackUp = { drillParent = null; drillChild = null },
+                        onPick = { key ->
+                            if (dp == null) {
+                                drillParent = key
+                                drillChild = null
+                            } else {
+                                drillChild = if (drillChild == key) null else key
+                            }
+                        },
+                    )
+                    return@item
+                }
                 CategoryPanel(
                     kind = kind, onKind = { kind = it },
                     slices = slices,
@@ -505,7 +555,7 @@ private fun CategoryPanel(
     }
 }
 
-private fun percent(part: Long, total: Long): String =
+internal fun percent(part: Long, total: Long): String =
     if (total <= 0) "0%" else String.format(java.util.Locale.ROOT, "%.1f%%", part * 100.0 / total)
 
 /** 环形图：进来时从 0 画到实际比例（0.7 秒）；选中的一块正常，其他变淡；点圆环也能选 */

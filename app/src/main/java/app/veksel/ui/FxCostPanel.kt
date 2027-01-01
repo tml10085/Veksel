@@ -43,6 +43,10 @@ internal fun FxCostPanel(summary: FxCostSummary, base: String, label: String, on
     val total = counted.sumOf { it.costBase!! }
     val paid = counted.sumOf { it.paidBase!! }
     var showAll by rememberSaveable { mutableStateOf(false) }
+    if (!V.hyper) {
+        MdFxCost(summary, base, label, counted, total, paid, onOpen)
+        return
+    }
 
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         Text("$label 换汇成本 · 折合 $base", color = c.muted, fontSize = 12.sp)
@@ -94,6 +98,86 @@ internal fun FxCostPanel(summary: FxCostSummary, base: String, label: String, on
             color = c.faint, fontSize = 11.sp, lineHeight = 15.sp,
         )
     }
+}
+
+/** MD：标题 +「不算进支出」，卡片里先是合计和平均，再按渠道一行一行，点渠道展开它的明细 */
+@Composable
+private fun MdFxCost(
+    summary: FxCostSummary,
+    base: String,
+    label: String,
+    counted: List<FxCostItem>,
+    total: Long,
+    paid: Long,
+    onOpen: (Long) -> Unit,
+) {
+    val c = V.colors
+    val items = summary.items
+    var openChannel by rememberSaveable { mutableStateOf<String?>(null) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    MdSectionTitle("换汇成本") { Text("不算进支出", color = c.faint, fontSize = 12.sp) }
+    if (items.isEmpty()) {
+        Text("这段时间的换汇都还没有当天中间价，暂时算不出来", color = c.muted, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 22.dp))
+    } else VCard {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+            Column {
+                Text("$label 合计", color = c.muted, fontSize = 11.5.sp)
+                if (total >= 0) AmountText(Money.format(total, base), base, c.text, 24.sp, weight = FontWeight.Bold)
+                else AmountText("省 " + Money.format(-total, base), base, c.income, 24.sp, weight = FontWeight.Bold)
+            }
+            ratio(total, paid)?.let { r ->
+                Column {
+                    Text("平均", color = c.muted, fontSize = 11.5.sp)
+                    Text(FxCost.percent(r.abs()), color = c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, style = Tnum)
+                }
+            }
+        }
+        val channels = counted.groupBy { it.row.accountName }
+            .map { (name, list) -> Triple(name, list, list.sumOf { it.costBase!! }) }
+            .sortedByDescending { it.third }
+        channels.forEach { (name, list, cost) ->
+            VRowDivider(16.dp)
+            val open = openChannel == name
+            Row(
+                Modifier.fillMaxWidth().clickable { openChannel = if (open) null else name }.padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = c.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${list.size} 笔" + (ratio(cost, list.sumOf { it.paidBase!! })?.let { " · ${FxCost.percent(it)}" } ?: ""),
+                        color = c.faint, fontSize = 11.5.sp)
+                }
+                Text(money(costText(cost, base)), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tnum)
+                Text(if (open) "⌄" else "›", color = c.faint, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp))
+            }
+            if (open) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { list.forEach { FxCostRow(it, onOpen) } }
+            }
+        }
+        // 没算进渠道的（缺中间价折主币种）也要能看到明细
+        val uncounted = items.filter { it !in counted }
+        if (uncounted.isNotEmpty()) {
+            VRowDivider(16.dp)
+            Row(
+                Modifier.fillMaxWidth().clickable { showAll = !showAll }.padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("另外 ${uncounted.size} 笔没法折合 $base", Modifier.weight(1f), color = c.muted, fontSize = 13.sp)
+                Text(if (showAll) "⌄" else "›", color = c.faint, fontSize = 15.sp)
+            }
+            if (showAll) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { uncounted.forEach { FxCostRow(it, onOpen) } }
+        }
+    }
+    if (summary.missingRate > 0) {
+        Text("${summary.missingRate} 笔换汇还没有当天的中间价，没算进去", color = c.warnText, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp))
+    }
+    Text(
+        "换汇成本 = 实际付出 − 按当天欧洲央行中间价换算的价值，包含手续费和汇率加价。" +
+            "外币刷卡要在那笔交易里填「账户实际扣款」才算得出来。点渠道看明细。",
+        color = c.faint, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+    )
 }
 
 @Composable
