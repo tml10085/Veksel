@@ -264,9 +264,12 @@ object ScreenshotParser {
         else -> null
     }
 
-    /** 去掉箭头；微信账单标题「扫二维码付款-给张三」只留「张三」 */
+    /**
+     * 去掉箭头；微信账单标题「扫二维码付款-给张三」只留「张三」；
+     * 支付宝「对方账户  张三(张*) 185******83」去掉后面打了星号的手机号 / 账号。
+     */
     private fun cleanMerchant(s: String): String? =
-        s.trim().trim('>', '›', ' ').replace(PAY_TO_PREFIX, "").trim().takeIf { it.isNotEmpty() }
+        s.trim().trim('>', '›', ' ').replace(PAY_TO_PREFIX, "").replace(MASKED_ACCOUNT, "").trim().takeIf { it.isNotEmpty() }
 
     /** 全角转半角，常见的 OCR 混淆：全角符号、中文冒号旁的空格 */
     fun normalize(s: String): String = buildString(s.length) {
@@ -303,6 +306,7 @@ object ScreenshotParser {
     private val MERCHANT_LABELS = listOf("商户名称", "商户全称", "收款方", "收款人", "对方账户", "交易对象", "商品说明", "商品", "付款给")
     private val LABEL_NOTE = Regex("""^[:：\s]*(?:备注|各注|备註|留言)""")
     private val PAY_TO_PREFIX = Regex("""^(?:扫二维码付款|二维码付款|付款)\s*-?\s*给\s*""")
+    private val MASKED_ACCOUNT = Regex("""\s*\d*\*{2,}\d*$""")
     private val TIME_LABELS = listOf("支付时间", "付款时间", "交易时间", "创建时间", "转账时间", "到账时间")
 
     private val INCOME_PAGE = Regex("""收款成功|已收款|已收钱|收入|退款成功|已到账|到账成功""")
