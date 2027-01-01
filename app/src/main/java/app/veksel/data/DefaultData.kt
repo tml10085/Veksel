@@ -6,7 +6,7 @@ object DefaultData {
      * 默认分类的版本。改了下面的列表就加 1：已经在用的 app 启动时只会补上缺的分类（按名字找），
      * 不删、不改用户已有的；每个版本只补一次，用户以后改名或归档的不会被加回来。
      */
-    const val CATEGORY_VERSION = 2
+    const val CATEGORY_VERSION = 3
 
     val expense: List<Pair<String, List<String>>> = listOf(
         "餐饮" to listOf("超市", "外卖", "餐厅", "咖啡饮料", "零食酒水"),
@@ -25,7 +25,7 @@ object DefaultData {
         "其他" to listOf(),
     )
 
-    val income: List<String> = listOf("工资", "奖金", "退款", "报销", "转账收入", "利息理财", "二手转卖", "其他收入")
+    val income: List<String> = listOf("工资", "奖金", "红包", "退款", "报销", "转账收入", "利息理财", "二手转卖", "其他收入")
 
     val accounts: List<Account> = listOf(
         Account(name = "Revolut", currency = "DKK", sourceIds = "revolut,googlewallet", sortOrder = 0),

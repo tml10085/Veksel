@@ -84,10 +84,14 @@ object ScreenshotParser {
             INCOME_PAGE.containsMatchIn(all) && !EXPENSE_PAGE.containsMatchIn(all) -> Direction.INCOME
             else -> Direction.EXPENSE
         }
-        val merchant = labeledValue(lines, MERCHANT_LABELS) ?: nearbyMerchant(lines, line)
+        val merchant = labeledValue(lines, MERCHANT_LABELS) ?: redPacketFrom(lines) ?: nearbyMerchant(lines, line)
         val time = labeledTime(lines, today) ?: lines.firstNotNullOfOrNull { parseFullTime(it.text) }
         return ScreenshotTx(direction, amt.value, amt.currency ?: pageCurrency, merchant, time, source)
     }
+
+    /** 微信收红包详情页的标题「张三的红包」（OCR 常在后面多认出一个图标字，去掉） */
+    private fun redPacketFrom(lines: List<OcrLine>): String? =
+        lines.firstNotNullOfOrNull { RED_PACKET_FROM.find(it.text) }?.let { "${it.groupValues[1].trim()}的红包" }
 
     /** 「商户名称  星巴克」「收款方：张三」：同一行冒号后面、同一行右边、或者下一行 */
     private fun labeledValue(lines: List<OcrLine>, labels: List<String>): String? {
@@ -309,10 +313,12 @@ object ScreenshotParser {
     private val MASKED_ACCOUNT = Regex("""\s*\d*\*{2,}\d*$""")
     private val TIME_LABELS = listOf("支付时间", "付款时间", "交易时间", "创建时间", "转账时间", "到账时间")
 
-    private val INCOME_PAGE = Regex("""收款成功|已收款|已收钱|收入|退款成功|已到账|到账成功""")
+    // 「已存入零钱」：微信收红包详情页（OCR 常把「已」认成「己」）
+    private val INCOME_PAGE = Regex("""收款成功|已收款|已收钱|收入|退款成功|已到账|到账成功|[已己]存入""")
+    private val RED_PACKET_FROM = Regex("""^(.{1,24}?)的红包""")
     private val EXPENSE_PAGE = Regex("""支付成功|付款成功|已支付|支出|交易成功""")
     private val NOT_MERCHANT = Regex(
-        """支付成功|付款成功|交易成功|收款成功|已支付|已收款|账单详情|交易详情|当前状态|完成|返回|更多|^\d|订单|账单分类|备注|主页|留言|交易详情""",
+        """支付成功|付款成功|交易成功|收款成功|已支付|已收款|账单详情|交易详情|当前状态|完成|返回|更多|^\d|订单|账单分类|备注|主页|留言|交易详情|存入零钱|零钱通|回复表情|手气最佳|被抢光""",
     )
     private val CNY_HINT = Regex("""¥|￥|元|人民币""")
     private val ALIPAY_HINT = Regex("""支付宝|花呗|余额宝|蚂蚁""")

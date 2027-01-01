@@ -107,6 +107,9 @@ class Repository(
 
     // ---------- 商户历史记忆 ----------
 
+    /** 商户名里有这些词、又没有记忆时，默认选同名分类（收入、支出各找各的） */
+    private val KEYWORD_CATEGORIES = listOf(Regex("红包") to "红包")
+
     /**
      * 按商户名（和可选来源、币种、收支方向）查找之前记住的分类与账户。
      * 同来源精确匹配优先，其次取该商户最近一次用过的有效分类/账户。
@@ -123,12 +126,15 @@ class Repository(
         val exact = db.merchantMemories().findExact(key, src)
         val all = db.merchantMemories().findAllForMerchant(key)
         val candidates = listOfNotNull(exact) + all.filterNot { it.id == exact?.id }
-        if (candidates.isEmpty()) return MerchantSuggestion(null, null)
-
         val activeCategories = db.categories().active().filter { it.kind == kind }.associateBy { it.id }
+        // 没有记忆时按关键词猜：「张三的红包」「微信红包-发出群红包」→ 同方向里叫「红包」的分类
+        val keyword = KEYWORD_CATEGORIES.firstOrNull { (re, _) -> re.containsMatchIn(merchant.orEmpty()) }?.second
+            ?.let { name -> activeCategories.values.firstOrNull { it.name == name } }
+        if (candidates.isEmpty()) return MerchantSuggestion(null, keyword)
+
         val activeAccounts = db.accounts().active().associateBy { it.id }
 
-        val category = candidates.firstNotNullOfOrNull { m -> m.categoryId?.let { activeCategories[it] } }
+        val category = candidates.firstNotNullOfOrNull { m -> m.categoryId?.let { activeCategories[it] } } ?: keyword
         val account = candidates.firstNotNullOfOrNull { m ->
             val a = m.accountId?.let { activeAccounts[it] } ?: return@firstNotNullOfOrNull null
             if (currency == null || a.currency.equals(currency, ignoreCase = true)) a else null
