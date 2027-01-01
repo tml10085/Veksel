@@ -42,6 +42,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import app.veksel.core.AmountParser
 import app.veksel.core.Money
 import android.widget.Toast
@@ -82,7 +96,105 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
         }
     }
 
-    Scaffold(topBar = {
+    fun save() {
+        val cur = currency.trim().uppercase()
+        val init = AmountParser.parse(initial.ifBlank { "0" })?.let { Money.toMinor(it, cur) }
+        error = when {
+            name.isBlank() -> "请填写名称"
+            !Money.isKnownCurrency(cur) -> "币种代码不对（例如 DKK、CNY）"
+            init == null -> "初始余额格式不对"
+            else -> null
+        }
+        if (error != null || init == null) return
+        val a = (original ?: Account(name = "", currency = cur)).copy(
+            name = name.trim(), currency = cur, initialBalanceMinor = init, sourceIds = sources,
+        )
+        scope.launch {
+            when (repo.saveAccount(a)) {
+                is Repository.AccountSaveResult.Saved -> onDone()
+                Repository.AccountSaveResult.CurrencyLocked -> error = "这个账户已经有交易，币种不能再改"
+            }
+        }
+    }
+
+    if (!V.hyper) {
+        val c = V.colors
+        val selected = sources.split(',').filter { it.isNotBlank() }.toSet()
+        Column(Modifier.fillMaxSize().background(c.bg).imePadding().verticalScroll(rememberScrollState())) {
+            VBackBar(if (id == 0L) "新账户" else "编辑账户", onDone) {
+                if (original != null) VIconButton(VIcons.Trash, "删除账户") { confirmRemove = true }
+            }
+            MdGroupTitle("基本")
+            MdGroup {
+                MdFieldRow("名称", name, { name = it; error = null }, "比如 Revolut、支付宝")
+                MdPlainDivider()
+                MdFieldRow(
+                    "币种", currency, { currency = it.uppercase().take(3); error = null }, "DKK",
+                    enabled = !currencyLocked, sub = if (currencyLocked) "已经有交易，不能再改" else null,
+                )
+                MdPlainDivider()
+                MdFieldRow("初始余额", initial, { initial = it; error = null }, "0", keyboard = KeyboardType.Decimal)
+            }
+
+            val acc = original
+            if (acc != null && balance != null) {
+                MdGroupTitle("余额")
+                MdGroup {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Veksel 算出来的余额", color = c.muted, fontSize = 12.sp)
+                            AmountText(Money.format(balance, acc.currency), acc.currency, c.text, 20.sp, weight = FontWeight.SemiBold)
+                        }
+                        TextButton(onClick = { calibrate = true }) { Text("校准余额", color = c.text) }
+                    }
+                }
+                Text("和银行 app 对不上时，填实际余额，差额记一笔「余额调整」", color = c.muted, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp))
+            }
+
+            MdGroupTitle("自动记账来源")
+            MdGroup {
+                repo.rules.sources.forEachIndexed { i, s ->
+                    if (i > 0) MdPlainDivider()
+                    MdCheckRow(s.name, s.id in selected) {
+                        sources = (if (s.id in selected) selected - s.id else selected + s.id).sorted().joinToString(",")
+                    }
+                }
+            }
+            Text("识别到这些 app 的付款时，默认记到这个账户", color = c.muted, fontSize = 12.sp,
+                modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp))
+
+            if (id != 0L) {
+                val cards by remember(id) { repo.observeCardsFor(id) }.collectAsState(initial = emptyList())
+                if (cards.isNotEmpty()) {
+                    MdGroupTitle("记住的卡")
+                    MdGroup {
+                        cards.forEachIndexed { i, card ->
+                            if (i > 0) MdPlainDivider()
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("${repo.rules.sourceName(card.sourceId)} · ${card.card}", Modifier.weight(1f),
+                                    color = c.text, fontSize = 15.sp, style = Tnum)
+                                TextButton(onClick = { scope.launch { repo.forgetCard(card.id) } }) { Text("解除", color = c.muted) }
+                            }
+                        }
+                    }
+                    Text("这些卡的付款会自动记到这个账户", color = c.muted, fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp))
+                }
+            }
+
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 14.dp))
+            }
+            Button(
+                onClick = { save() }, enabled = loaded, shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = subPageBottom()).height(52.dp),
+            ) { Text("保存", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    } else Scaffold(topBar = {
         TopAppBar(
             title = { Text(if (id == 0L) "新账户" else "编辑账户") },
             navigationIcon = { IconButton(onClick = onDone) { Icon(VIcons.ChevronLeft, "返回", Modifier.size(22.dp)) } },
@@ -137,26 +249,7 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
                 }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(enabled = loaded, modifier = Modifier.fillMaxWidth(), onClick = {
-                val cur = currency.trim().uppercase()
-                val init = AmountParser.parse(initial.ifBlank { "0" })?.let { Money.toMinor(it, cur) }
-                error = when {
-                    name.isBlank() -> "请填写名称"
-                    !Money.isKnownCurrency(cur) -> "币种代码不对（例如 DKK、CNY）"
-                    init == null -> "初始余额格式不对"
-                    else -> null
-                }
-                if (error != null || init == null) return@Button
-                val a = (original ?: Account(name = "", currency = cur)).copy(
-                    name = name.trim(), currency = cur, initialBalanceMinor = init, sourceIds = sources,
-                )
-                scope.launch {
-                    when (repo.saveAccount(a)) {
-                        is Repository.AccountSaveResult.Saved -> onDone()
-                        Repository.AccountSaveResult.CurrencyLocked -> error = "这个账户已经有交易，币种不能再改"
-                    }
-                }
-            }) { Text("保存") }
+            Button(enabled = loaded, modifier = Modifier.fillMaxWidth(), onClick = { save() }) { Text("保存") }
         }
     }
 
@@ -192,6 +285,61 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("取消") } },
         )
     }
+}
+
+/** MD 表单行：左边标签（可带一行说明），右边靠右的输入框 */
+@Composable
+private fun MdFieldRow(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    enabled: Boolean = true,
+    sub: String? = null,
+    keyboard: KeyboardType = KeyboardType.Text,
+) {
+    val c = V.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.padding(end = 12.dp)) {
+            Text(label, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (sub != null) Text(sub, color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 1.dp))
+        }
+        BasicTextField(
+            value, onChange, Modifier.weight(1f), enabled = enabled, singleLine = true,
+            textStyle = TextStyle(color = if (enabled) c.text else c.muted, fontSize = 15.sp, textAlign = TextAlign.End,
+                fontFeatureSettings = "tnum"),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            cursorBrush = SolidColor(c.text),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    if (value.isEmpty()) Text(placeholder, color = c.faint, fontSize = 15.sp)
+                    inner()
+                }
+            },
+        )
+    }
+}
+
+/** MD 勾选行：整行可点 */
+@Composable
+private fun MdCheckRow(title: String, checked: Boolean, onClick: () -> Unit) {
+    val c = V.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), color = c.text, fontSize = 15.sp)
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+    }
+}
+
+/** 没有图标的行之间的分隔线 */
+@Composable
+private fun MdPlainDivider() {
+    HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 1.dp, color = V.colors.divider)
 }
 
 /** 校准余额：输入银行 app 里看到的真实余额，差额记一笔余额调整 */

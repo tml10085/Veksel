@@ -176,6 +176,15 @@ object VIcons {
         moveTo(15.2f, 15.2f); lineTo(20f, 20f)
     }
 
+    /** 删除：垃圾桶 */
+    val Trash: ImageVector = lineIcon("trash") {
+        moveTo(4f, 7f); horizontalLineToRelative(16f)
+        moveTo(9f, 7f); verticalLineTo(4f); horizontalLineToRelative(6f); verticalLineToRelative(3f)
+        moveTo(6f, 7f); lineToRelative(1f, 13f); horizontalLineToRelative(10f); lineToRelative(1f, -13f)
+        moveTo(10f, 11f); verticalLineToRelative(6f)
+        moveTo(14f, 11f); verticalLineToRelative(6f)
+    }
+
     /** 统计：三根柱子 */
     val Chart: ImageVector = lineIcon("chart") {
         moveTo(5f, 20f); verticalLineToRelative(-7f)
