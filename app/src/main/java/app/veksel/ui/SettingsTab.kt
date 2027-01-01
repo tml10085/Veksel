@@ -36,6 +36,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import app.veksel.data.DarkMode
 import app.veksel.data.UiStyle
 import androidx.compose.runtime.Composable
@@ -86,14 +87,16 @@ fun rememberSetupStatus(): SetupStatus {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit) {
+    if (!V.hyper) {
+        MdSettingsTab(onDebug, onFx, onCategories)
+        return
+    }
     val context = LocalContext.current
     val repo = context.vekselApp.repo
     val status = rememberSetupStatus()
     val connected by PaymentListenerService.isConnected.collectAsState()
-    var tick by remember { mutableIntStateOf(0) }
     var showSetup by rememberSaveable { mutableStateOf(false) }
     var showRules by rememberSaveable { mutableStateOf(false) }
-    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val base by repo.settings.base.collectAsState()
     val fxOnline by repo.settings.fxOnline.collectAsState()
     val unlocked by remember(base) { repo.observeUnlockedCount() }.collectAsState(initial = 0)
@@ -118,43 +121,7 @@ fun SettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit)
                     if (status.allGood) TextButton(onClick = { showSetup = false }) { Text("收起") }
                 }
 
-                StatusRow(
-                    "读取通知", status.listenerAccess,
-                    if (status.listenerAccess) {
-                        if (connected) "已连接" else "已授权，但监听服务还没连上（重启手机或把开关关了再开）"
-                    } else "没开。如果开关是灰的：先到「应用信息」右上角菜单里点「允许受限制的设置」，再回来开。",
-                    "去开启",
-                ) { DeviceStatus.openListenerSettings(context) }
-                if (!status.listenerAccess) {
-                    OutlinedButton(onClick = { DeviceStatus.openAppDetails(context) }) { Text("打开应用信息") }
-                }
-
-                StatusRow("发通知（确认卡）", status.canNotify, if (status.canNotify) "已允许" else "没允许：识别到的交易只会进「待确认」列表", "允许") {
-                    if (Build.VERSION.SDK_INT >= 33 && tick < 1) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else DeviceStatus.openNotificationSettings(context)
-                }
-
-                StatusRow("不限制后台（电池优化）", status.batteryOk,
-                    if (status.batteryOk) "已设置" else "系统可能会在后台杀掉监听。小米手机请在应用信息 → 省电策略里选「无限制」", "去设置") {
-                    if (DeviceStatus.isXiaomi()) DeviceStatus.openAppDetails(context) else DeviceStatus.openBatterySettings(context)
-                }
-
-                if (DeviceStatus.isXiaomi()) {
-                    val (ok, text) = when (status.autostart) {
-                        DeviceStatus.Tri.YES -> true to "已允许"
-                        DeviceStatus.Tri.NO -> false to "没允许：开机后不会自动恢复监听"
-                        DeviceStatus.Tri.UNKNOWN -> null to "读不到状态，请手动确认已打开"
-                    }
-                    StatusRow("自启动（小米）", ok, text, "去设置") { DeviceStatus.openAutostartSettings(context) }
-                }
-
-                val connectedAt = repo.settings.listenerConnectedAt
-                val lastCapture = repo.settings.lastCaptureAt
-                Text(
-                    "监听最后一次连上：" + (if (connectedAt > 0) Fmt.full(connectedAt) else "从未") +
-                        "\n最后收到付款类通知：" + (if (lastCapture > 0) Fmt.full(lastCapture) else "从未"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                SetupChecks(status, connected)
             }
         }
 
@@ -228,6 +195,86 @@ fun SettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit)
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 6.dp))
     }
+    }
+}
+
+/** 自动记账需要的几项系统设置，逐项显示状态和「去开启」按钮 */
+@Composable
+private fun SetupChecks(status: SetupStatus, connected: Boolean) {
+    val context = LocalContext.current
+    val repo = context.vekselApp.repo
+    var tick by remember { mutableIntStateOf(0) }
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatusRow(
+            "读取通知", status.listenerAccess,
+            if (status.listenerAccess) {
+                if (connected) "已连接" else "已授权，但监听服务还没连上（重启手机或把开关关了再开）"
+            } else "没开。如果开关是灰的：先到「应用信息」右上角菜单里点「允许受限制的设置」，再回来开。",
+            "去开启",
+        ) { DeviceStatus.openListenerSettings(context) }
+        if (!status.listenerAccess) {
+            OutlinedButton(onClick = { DeviceStatus.openAppDetails(context) }) { Text("打开应用信息") }
+        }
+
+        StatusRow("发通知（确认卡）", status.canNotify, if (status.canNotify) "已允许" else "没允许：识别到的交易只会进「待确认」列表", "允许") {
+            if (Build.VERSION.SDK_INT >= 33 && tick < 1) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else DeviceStatus.openNotificationSettings(context)
+        }
+
+        StatusRow("不限制后台（电池优化）", status.batteryOk,
+            if (status.batteryOk) "已设置" else "系统可能会在后台杀掉监听。小米手机请在应用信息 → 省电策略里选「无限制」", "去设置") {
+            if (DeviceStatus.isXiaomi()) DeviceStatus.openAppDetails(context) else DeviceStatus.openBatterySettings(context)
+        }
+
+        if (DeviceStatus.isXiaomi()) {
+            val (ok, text) = when (status.autostart) {
+                DeviceStatus.Tri.YES -> true to "已允许"
+                DeviceStatus.Tri.NO -> false to "没允许：开机后不会自动恢复监听"
+                DeviceStatus.Tri.UNKNOWN -> null to "读不到状态，请手动确认已打开"
+            }
+            StatusRow("自启动（小米）", ok, text, "去设置") { DeviceStatus.openAutostartSettings(context) }
+        }
+
+        val connectedAt = repo.settings.listenerConnectedAt
+        val lastCapture = repo.settings.lastCaptureAt
+        Text(
+            "监听最后一次连上：" + (if (connectedAt > 0) Fmt.full(connectedAt) else "从未") +
+                "\n最后收到付款类通知：" + (if (lastCapture > 0) Fmt.full(lastCapture) else "从未"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** MD：状态一行 + 外观 / 记账 / 数据 / 其他 分组列表 */
+@Composable
+private fun MdSettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit) {
+    val repo = LocalContext.current.vekselApp.repo
+    val status = rememberSetupStatus()
+    val connected by PaymentListenerService.isConnected.collectAsState()
+    val fxOnline by repo.settings.fxOnline.collectAsState()
+    // 有设置没好时默认展开，都好时默认收起；点状态行翻转
+    var toggled by rememberSaveable { mutableStateOf(false) }
+    val expanded = (!status.allGood) != toggled
+    val supported = repo.rules.sources.count { it.patterns.isNotEmpty() }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        VTopBar("我的")
+        MdStatusHeader(status, connected, supported, repo.settings.lastCaptureAt, expanded) { toggled = !toggled }
+        if (expanded) {
+            VCard(Modifier.padding(top = 10.dp)) {
+                Column(Modifier.padding(16.dp)) { SetupChecks(status, connected) }
+            }
+        }
+        MdAppearanceGroup()
+        MdBookkeepingGroup(onFx, onCategories)
+        ExportCard()
+        MdMiscGroup(onDebug)
+        Text(
+            "Veksel ${BuildConfig.VERSION_NAME} · 账单只存在本机" + if (fxOnline) "，联网只取汇率和检查更新" else "，联网只检查更新",
+            color = V.colors.faint, fontSize = 11.5.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = navClearance()),
+        )
     }
 }
 

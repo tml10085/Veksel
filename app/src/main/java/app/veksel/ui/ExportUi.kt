@@ -44,6 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import app.veksel.data.Exporter
 import app.veksel.data.Settings
 import app.veksel.vekselApp
@@ -154,7 +158,26 @@ fun ExportCard() {
         }
     }
 
-    Card(Modifier.fillMaxWidth()) {
+    var exportDialog by remember { mutableStateOf(false) }
+
+    if (!V.hyper) {
+        MdGroupTitle("数据")
+        MdGroup {
+            MdSettingRow("export", "导出", sub = lastExportText(lastExport), trailing = "JSON · CSV") { exportDialog = true }
+            MdSettingDivider()
+            MdSettingRow("restore", "恢复", sub = "从 JSON 备份文件恢复", trailing = if (busy) "正在读取…" else null, enabled = !busy) {
+                openLauncher.launch(arrayOf("*/*"))
+            }
+            undoFile?.let { f ->
+                MdSettingDivider()
+                MdSettingRow("undo", "撤销上次恢复", sub = "回到 ${formatTime(SafetyCopies.savedAt(f))} 恢复前的数据", enabled = !busy) {
+                    confirmUndo = true
+                }
+            }
+            MdSettingDivider()
+            AutoBackupRow()
+        }
+    } else Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("备份与恢复", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -177,6 +200,27 @@ fun ExportCard() {
             }
             AutoBackupSection()
         }
+    }
+
+    if (exportDialog) {
+        AlertDialog(
+            onDismissRequest = { exportDialog = false },
+            title = { Text("导出") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("数据只在本机，卸载或换手机前请导出。都不包含通知原文。", color = V.colors.muted, fontSize = 13.sp)
+                    ExportOption("JSON 完整备份", "账户、分类、交易、汇率都在里面，能在这里恢复") {
+                        exportDialog = false
+                        jsonLauncher.launch(Exporter.defaultFileName(ExportFormat.JSON.ext))
+                    }
+                    ExportOption("CSV 交易流水", "一行一笔，能用 Excel 打开，不能用来恢复") {
+                        exportDialog = false
+                        csvLauncher.launch(Exporter.defaultFileName(ExportFormat.CSV.ext))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { exportDialog = false }) { Text("取消") } },
+        )
     }
 
     locked?.let { text ->
@@ -296,6 +340,19 @@ private fun ModeRow(selected: Boolean, title: String, body: String, onClick: () 
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** 导出弹窗里的一个选项：点了就去选保存位置 */
+@Composable
+private fun ExportOption(title: String, body: String, onClick: () -> Unit) {
+    val c = V.colors
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).vSurface(color = c.bg).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+    ) {
+        Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(body, color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

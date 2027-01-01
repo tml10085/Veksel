@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -41,8 +43,40 @@ import java.time.format.DateTimeFormatter
 
 /** 「备份与恢复」卡片里的自动备份部分：文件夹、频率、加密密码、状态 */
 @OptIn(ExperimentalLayoutApi::class)
+/** MD「数据」组里的一行：右边写频率和上次备份日期，点开是完整设置 */
 @Composable
-fun AutoBackupSection() {
+internal fun AutoBackupRow() {
+    val settings = LocalContext.current.vekselApp.repo.settings
+    val folder by settings.backupFolder.collectAsState()
+    val interval by settings.backupInterval.collectAsState()
+    val status by settings.backupStatus.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    val trailing = when {
+        folder == null || interval == BackupInterval.OFF -> "没开"
+        else -> (if (interval == BackupInterval.DAILY) "每天" else "每周") +
+            if (status.lastAt > 0) " · " + DateTimeFormatter.ofPattern("MM-dd").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(status.lastAt)) else ""
+    }
+    MdSettingRow(
+        "cloud", "自动备份",
+        sub = if (status.error != null) "上次备份失败，点开看原因" else null,
+        trailing = trailing, ok = if (status.error != null) false else null,
+    ) { open = true }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("自动备份") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AutoBackupSection(header = false)
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("完成") } },
+        )
+    }
+}
+
+@Composable
+fun AutoBackupSection(header: Boolean = true) {
     val context = LocalContext.current
     val app = context.vekselApp
     val settings = app.repo.settings
@@ -81,8 +115,10 @@ fun AutoBackupSection() {
         }
     }
 
-    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-    Text("自动备份", style = MaterialTheme.typography.titleSmall)
+    if (header) {
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        Text("自动备份", style = MaterialTheme.typography.titleSmall)
+    }
     Text(
         "定期把完整备份写到你选的文件夹，保留最近 ${AutoBackup.KEEP} 份。选云盘 app（Google Drive、OneDrive、坚果云等）提供的文件夹，就由它们上传到云端；Veksel 自己不联网。",
         style = MaterialTheme.typography.bodySmall, color = muted,
