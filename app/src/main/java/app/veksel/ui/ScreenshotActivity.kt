@@ -159,6 +159,7 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
         }
         accountId = guessAccount(active, found.firstOrNull(), repo)?.id ?: 0L
         state = OcrState.Done(pages, errors)
+        LastScreenshot.set(pages, found)
 
         // 只有一笔、没记过：直接去速记面板
         val only = candidates.singleOrNull()
@@ -365,14 +366,31 @@ private suspend fun saveAll(repo: Repository, chosen: List<Candidate>, account: 
 }
 
 /**
+ * 最近一次截图识别的结果，只在内存里（进程结束就没了，不存盘）：
+ * 只认出一笔时会直接跳到速记面板，面板上「复制识别结果」从这里取。
+ */
+internal object LastScreenshot {
+    var pages: List<OcrPage> = emptyList()
+        private set
+    var found: List<ScreenshotTx> = emptyList()
+        private set
+
+    fun set(pages: List<OcrPage>, found: List<ScreenshotTx>) {
+        this.pages = pages
+        this.found = found
+    }
+}
+
+/**
  * 复制识别结果为样本（放 samples/screenshots/<来源>/）：数字按通知样本同样的规则打码（时间日期保留），
  * 文字不改，里面的人名要自己检查。图片本身不复制。
  */
-private fun copySample(context: Context, pages: List<OcrPage>, found: List<ScreenshotTx>) {
+internal fun copySample(context: Context, pages: List<OcrPage>, found: List<ScreenshotTx>) {
     val masker = SampleMasker()
     val root = JSONObject()
         .put("type", "screenshot")
         .put("source", found.firstNotNullOfOrNull { it.sourceId } ?: "unknown")
+        .putOpt("appHint", pages.firstNotNullOfOrNull { it.appHint })
         .put("pages", JSONArray().also { arr ->
             pages.forEach { p ->
                 arr.put(JSONObject().put("width", p.width).put("height", p.height).put("lines", JSONArray().also { ls ->

@@ -34,6 +34,8 @@ class ScreenshotSamplesTest {
     data class Sample(
         val type: String,
         val source: String,
+        /** 截图文件名里看出的来源（app 复制样本时写上） */
+        val appHint: String? = null,
         val pages: List<Page>,
         val expect: List<Expect>,
         val note: String = "",
@@ -57,7 +59,7 @@ class ScreenshotSamplesTest {
             val name = file.relativeTo(root).path
             val found = sample.pages.flatMap { p ->
                 ScreenshotParser.parse(
-                    OcrPage(p.width, p.height, p.lines.map { OcrLine(it.text, it.box[0], it.box[1], it.box[2], it.box[3]) }),
+                    OcrPage(p.width, p.height, p.lines.map { OcrLine(it.text, it.box[0], it.box[1], it.box[2], it.box[3]) }, sample.appHint),
                     today,
                 )
             }

@@ -11,8 +11,12 @@ data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int
     val centerY: Int get() = (top + bottom) / 2
 }
 
-/** 一张截图的 OCR 结果 */
-data class OcrPage(val width: Int, val height: Int, val lines: List<OcrLine>)
+/**
+ * 一张截图的 OCR 结果。
+ * [appHint]：从图片文件名看出的来源（alipay / wechat）。小米 / HyperOS 等系统的截图文件名带前台 app 的包名，
+ * 比看图里的字可靠；看不出为空。
+ */
+data class OcrPage(val width: Int, val height: Int, val lines: List<OcrLine>, val appHint: String? = null)
 
 /** 从截图里认出来的一笔（都要用户确认才入账） */
 data class ScreenshotTx(
@@ -48,7 +52,7 @@ object ScreenshotParser {
             .filter { it.text.isNotBlank() && it.top >= page.height * STATUS_BAR_FRACTION }
         if (lines.isEmpty()) return emptyList()
         val all = lines.joinToString("\n") { it.text }
-        val source = guessSource(all)
+        val source = page.appHint ?: guessSource(all)
         val pageCurrency = when {
             CNY_HINT.containsMatchIn(all) -> "CNY"
             else -> null
@@ -242,6 +246,17 @@ object ScreenshotParser {
     }
 
     // ------------------------------------------------------------ 杂项
+
+    /** 截图文件名里的包名 → 来源，例如 Screenshot_2027-01-01-01-10-22-123_com.eg.android.AlipayGphone.jpg */
+    fun sourceFromFileName(name: String?): String? {
+        if (name == null) return null
+        return APP_PACKAGES.entries.firstOrNull { (pkg, _) -> name.contains(pkg, ignoreCase = true) }?.value
+    }
+
+    private val APP_PACKAGES = mapOf(
+        "com.eg.android.AlipayGphone" to "alipay",
+        "com.tencent.mm" to "wechat",
+    )
 
     private fun guessSource(all: String): String? = when {
         ALIPAY_HINT.containsMatchIn(all) -> "alipay"

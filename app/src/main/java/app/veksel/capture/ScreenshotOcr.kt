@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.os.Build
+import android.provider.OpenableColumns
+import app.veksel.core.ScreenshotParser
 import android.net.Uri
 import app.veksel.core.OcrLine
 import app.veksel.core.OcrPage
@@ -34,9 +36,10 @@ object ScreenshotOcr {
 
     suspend fun read(context: Context, uri: Uri): OcrPage {
         val bitmap = withContext(Dispatchers.IO) { decode(context, uri) }
+        val hint = withContext(Dispatchers.IO) { ScreenshotParser.sourceFromFileName(displayName(context, uri)) }
         try {
             if (bitmap.height <= TILE + OVERLAP) {
-                return OcrPage(bitmap.width, bitmap.height, recognize(bitmap, 0))
+                return OcrPage(bitmap.width, bitmap.height, recognize(bitmap, 0), hint)
             }
             val lines = mutableListOf<OcrLine>()
             var start = 0
@@ -53,11 +56,18 @@ object ScreenshotOcr {
                 }
                 start = end
             }
-            return OcrPage(bitmap.width, bitmap.height, lines)
+            return OcrPage(bitmap.width, bitmap.height, lines, hint)
         } finally {
             bitmap.recycle()
         }
     }
+
+    /** 分享进来的图片的文件名（只用来看包名，不存） */
+    private fun displayName(context: Context, uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment
 
     private suspend fun recognize(bitmap: Bitmap, offsetY: Int): List<OcrLine> {
         val text = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()

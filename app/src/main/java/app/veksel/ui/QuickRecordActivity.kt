@@ -514,6 +514,13 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 Text((if (fromScreenshot) "来自截图 · " else "") + "时间 " + Fmt.full(occurredAt),
                     color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
             }
+            if (fromScreenshot && LastScreenshot.pages.isNotEmpty()) {
+                val ctx = LocalContext.current
+                Text("认错了？复制识别结果为样本", color = c.faint, fontSize = 12.sp,
+                    modifier = Modifier
+                        .clickable { copySample(ctx, LastScreenshot.pages, LastScreenshot.found) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp))
+            }
 
             // 账户：一排点一下就选
             AccountChipsRow(

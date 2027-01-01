@@ -166,4 +166,17 @@ class ScreenshotParserTest {
         assertEquals("一点点奶茶", ScreenshotParser.fixOcrAmount("一点点奶茶"))
         assertEquals("Oslo", ScreenshotParser.fixOcrAmount("Oslo"))
     }
+
+    @Test fun sourceFromScreenshotFileName() {
+        assertEquals("alipay", ScreenshotParser.sourceFromFileName("Screenshot_2027-01-01-01-10-22-123_com.eg.android.AlipayGphone.jpg"))
+        assertEquals("wechat", ScreenshotParser.sourceFromFileName("Screenshot_2027-01-01-00-10-02-456_com.tencent.mm.jpg"))
+        assertNull(ScreenshotParser.sourceFromFileName("IMG_20270101_001002.jpg"))
+        assertNull(ScreenshotParser.sourceFromFileName(null))
+    }
+
+    /** 文件名看出是支付宝：图里有「零钱」也不算微信 */
+    @Test fun appHintWinsOverPageWords() {
+        val p = OcrPage(w, h, listOf(line("转账到零钱", 300, 420), line("-0.01", 380, 500, 100)), appHint = "alipay")
+        assertEquals("alipay", ScreenshotParser.parse(p, today).single().sourceId)
+    }
 }
