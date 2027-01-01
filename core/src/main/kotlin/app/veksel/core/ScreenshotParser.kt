@@ -88,7 +88,8 @@ object ScreenshotParser {
     /** 「商户名称  星巴克」「收款方：张三」：同一行冒号后面、同一行右边、或者下一行 */
     private fun labeledValue(lines: List<OcrLine>, labels: List<String>): String? {
         for (label in labels) {
-            val l = lines.firstOrNull { it.text.startsWith(label) } ?: continue
+            // 「收款方备注」不是收款方（OCR 还会把「备」认成「各」）
+            val l = lines.firstOrNull { it.text.startsWith(label) && !LABEL_NOTE.containsMatchIn(it.text.removePrefix(label)) } ?: continue
             val rest = l.text.removePrefix(label).trimStart(':', '：', ' ').trim()
             if (rest.isNotEmpty()) return cleanMerchant(rest)
             val right = lines.filter { it !== l && it.left > l.right && kotlin.math.abs(it.centerY - l.centerY) < l.height }
@@ -110,7 +111,10 @@ object ScreenshotParser {
         return null
     }
 
-    /** 金额上面最近的一行（支付宝账单详情、微信付款页商户都在金额上面），没有再看下面 */
+    /**
+     * 金额上下最近的一行：支付宝账单详情、微信红包的标题在金额上面，微信扫码付款的「扫二维码付款-给某某」在金额下面；
+     * 上下都有就取离金额近的。
+     */
     private fun nearbyMerchant(lines: List<OcrLine>, amountLine: OcrLine): String? {
         fun ok(l: OcrLine) = l !== amountLine && !NOT_MERCHANT.containsMatchIn(l.text) &&
             parseAmountLine(l.text) == null && parseFullTime(l.text) == null && l.text.any { it.isLetter() }
@@ -119,7 +123,13 @@ object ScreenshotParser {
             .maxByOrNull { it.bottom }
         val below = lines.filter { ok(it) && it.top >= amountLine.bottom - amountLine.height / 4 && it.top - amountLine.bottom < reach }
             .minByOrNull { it.top }
-        return (above ?: below)?.let { cleanMerchant(it.text) }
+        val pick = when {
+            above == null -> below
+            below == null -> above
+            below.top - amountLine.bottom < amountLine.top - above.bottom -> below
+            else -> above
+        }
+        return pick?.let { cleanMerchant(it.text) }
     }
 
     // ------------------------------------------------------------ 账单列表
@@ -239,7 +249,9 @@ object ScreenshotParser {
         else -> null
     }
 
-    private fun cleanMerchant(s: String): String? = s.trim().trim('>', '›', ' ').takeIf { it.isNotEmpty() }
+    /** 去掉箭头；微信账单标题「扫二维码付款-给张三」只留「张三」 */
+    private fun cleanMerchant(s: String): String? =
+        s.trim().trim('>', '›', ' ').replace(PAY_TO_PREFIX, "").trim().takeIf { it.isNotEmpty() }
 
     /** 全角转半角，常见的 OCR 混淆：全角符号、中文冒号旁的空格 */
     fun normalize(s: String): String = buildString(s.length) {
@@ -274,12 +286,14 @@ object ScreenshotParser {
     private val RELATIVE_TIME = Regex("""(今天|昨天)\s*(\d{1,2}):(\d{2})""")
 
     private val MERCHANT_LABELS = listOf("商户名称", "商户全称", "收款方", "收款人", "对方账户", "交易对象", "商品说明", "商品", "付款给")
+    private val LABEL_NOTE = Regex("""^[:：\s]*(?:备注|各注|备註|留言)""")
+    private val PAY_TO_PREFIX = Regex("""^(?:扫二维码付款|二维码付款|付款)\s*-?\s*给\s*""")
     private val TIME_LABELS = listOf("支付时间", "付款时间", "交易时间", "创建时间", "转账时间", "到账时间")
 
     private val INCOME_PAGE = Regex("""收款成功|已收款|已收钱|收入|退款成功|已到账|到账成功""")
     private val EXPENSE_PAGE = Regex("""支付成功|付款成功|已支付|支出|交易成功""")
     private val NOT_MERCHANT = Regex(
-        """支付成功|付款成功|交易成功|收款成功|已支付|已收款|账单详情|交易详情|当前状态|完成|返回|更多|^\d|订单|账单分类|备注""",
+        """支付成功|付款成功|交易成功|收款成功|已支付|已收款|账单详情|交易详情|当前状态|完成|返回|更多|^\d|订单|账单分类|备注|主页|留言|交易详情""",
     )
     private val CNY_HINT = Regex("""¥|￥|元|人民币""")
     private val ALIPAY_HINT = Regex("""支付宝|花呗|余额宝|蚂蚁""")
