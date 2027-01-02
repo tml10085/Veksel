@@ -35,18 +35,56 @@ sealed interface Route {
 }
 
 class NavState(private val saved: SavedStateHandle) : ViewModel() {
-    val stack = mutableStateListOf<Route>(Route.Home)
+    /** 页面栈。也存进 SavedStateHandle：装更新、被系统回收后回到原来的子页面 */
+    val stack = mutableStateListOf<Route>().apply {
+        addAll(saved.get<ArrayList<String>>(KEY_STACK).orEmpty().mapNotNull(::decodeRoute).ifEmpty { listOf(Route.Home) })
+        if (firstOrNull() != Route.Home) add(0, Route.Home)
+    }
     /** 当前标签页。存进 SavedStateHandle：进程被系统杀掉或崩溃重启后，回到原来的标签而不是账单页 */
     val tab = mutableIntStateOf(saved.get<Int>(KEY_TAB) ?: 0)
 
     init {
         viewModelScope.launch { snapshotFlow { tab.intValue }.collect { saved[KEY_TAB] = it } }
+        viewModelScope.launch { snapshotFlow { stack.toList() }.collect { list -> saved[KEY_STACK] = ArrayList(list.map(::encodeRoute)) } }
     }
 
-    private companion object { const val KEY_TAB = "tab" }
+    private companion object {
+        const val KEY_TAB = "tab"
+        const val KEY_STACK = "stack"
+    }
 
     fun push(r: Route) { stack.add(r) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+}
+
+/** 页面存成一行文字，例如 "EditTx:12:0:0" */
+internal fun encodeRoute(r: Route): String = when (r) {
+    Route.Home -> "Home"
+    is Route.EditTx -> "EditTx:${r.txId}:${r.pendingId}:${if (r.offset) 1 else 0}"
+    is Route.EditAccount -> "EditAccount:${r.id}"
+    is Route.AccountDetail -> "AccountDetail:${r.id}"
+    Route.Debug -> "Debug"
+    is Route.RawDetail -> "RawDetail:${r.id}"
+    Route.Fx -> "Fx"
+    Route.Categories -> "Categories"
+    Route.Report -> "Report"
+}
+
+internal fun decodeRoute(s: String): Route? {
+    val p = s.split(':')
+    fun n(i: Int) = p.getOrNull(i)?.toLongOrNull()
+    return when (p[0]) {
+        "Home" -> Route.Home
+        "EditTx" -> Route.EditTx(n(1) ?: return null, n(2) ?: return null, n(3) == 1L)
+        "EditAccount" -> Route.EditAccount(n(1) ?: return null)
+        "AccountDetail" -> Route.AccountDetail(n(1) ?: return null)
+        "Debug" -> Route.Debug
+        "RawDetail" -> Route.RawDetail(n(1) ?: return null)
+        "Fx" -> Route.Fx
+        "Categories" -> Route.Categories
+        "Report" -> Route.Report
+        else -> null
+    }
 }
 
 class MainActivity : ComponentActivity() {
