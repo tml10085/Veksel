@@ -57,6 +57,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import java.util.Calendar
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -198,12 +201,15 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
     var skipDraftSave by remember { mutableStateOf(false) }
     // 正在保存：连点「记一笔」时只记一笔
     var saving by remember { mutableStateOf(false) }
+    // 手动改过的时间（0 = 没改：用带进来的时间，没有就用保存时的时间）
+    var pickedTime by rememberSaveable { mutableLongStateOf(0L) }
 
     // 初始化：有 URI 参数时按 URI 预填，否则尝试恢复 30 分钟内的草稿或默认上次账户
     LaunchedEffect(launchSeq, accounts, categories) {
         if (accounts.isEmpty()) return@LaunchedEffect
         if (initializedSeq == launchSeq) return@LaunchedEffect
         skipDraftSave = false
+        pickedTime = 0L
 
         val req = parseIncomingUri(uri)
         if (req != null) {
@@ -379,7 +385,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                         categoryId = if (kind == TxKind.TRANSFER) null else categoryId.takeIf { it > 0L },
                         merchant = merchant.trim().ifEmpty { null },
                         note = note.trim().ifEmpty { null },
-                        occurredAt = occurredAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        occurredAt = pickedTime.takeIf { it > 0L } ?: occurredAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
                         origin = if (fromScreenshot) TxOrigin.SCREENSHOT_OCR else TxOrigin.QUICK_PANEL,
                         sourceId = req?.sourceId,
                     )
@@ -510,12 +516,38 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 }
             }
 
-            if (occurredAt > 0L) {
-                Text((if (fromScreenshot) "来自截图 · " else "") + "时间 " + Fmt.full(occurredAt),
-                    color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            // 时间：默认是带进来的时间（截图上认出的），没有就是现在；点日期或时间改
+            val shownTime = pickedTime.takeIf { it > 0L } ?: occurredAt.takeIf { it > 0L }
+            val ctx = LocalContext.current
+            // 面板窗口是深色透明主题，弹窗主题跟着 app 的深浅色走
+            val dlgTheme = if (c.dark) android.R.style.Theme_Material_Dialog else android.R.style.Theme_Material_Light_Dialog
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text((if (fromScreenshot) "截图 · " else "") + "时间", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
+                Pill(if (shownTime == null) "今天" else Fmt.day(shownTime), false) {
+                    val base = shownTime ?: System.currentTimeMillis()
+                    val cal = Calendar.getInstance().apply { timeInMillis = base }
+                    DatePickerDialog(ctx, dlgTheme, { _, y, m, d ->
+                        pickedTime = Calendar.getInstance().apply { timeInMillis = base; set(y, m, d) }.timeInMillis
+                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).apply {
+                        datePicker.maxDate = System.currentTimeMillis()
+                    }.show()
+                }
+                Pill(if (shownTime == null) "现在" else Fmt.time(shownTime), false) {
+                    val base = shownTime ?: System.currentTimeMillis()
+                    val cal = Calendar.getInstance().apply { timeInMillis = base }
+                    TimePickerDialog(ctx, dlgTheme, { _, h, min ->
+                        pickedTime = Calendar.getInstance().apply {
+                            timeInMillis = base; set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, min); set(Calendar.SECOND, 0)
+                        }.timeInMillis
+                    }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
+                }
+            }
+            if (fromScreenshot && occurredAt <= 0L && pickedTime <= 0L) {
+                Text("截图上没认出日期，默认记成现在；不是今天的请点日期改", color = c.warnText, fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp))
             }
             if (fromScreenshot && LastScreenshot.pages.isNotEmpty()) {
-                val ctx = LocalContext.current
                 Text("认错了？复制识别结果为样本", color = c.faint, fontSize = 12.sp,
                     modifier = Modifier
                         .clickable { copySample(ctx, LastScreenshot.pages, LastScreenshot.found) }

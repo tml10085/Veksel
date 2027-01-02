@@ -233,6 +233,7 @@ internal fun MdStatusHeader(status: SetupStatus, connected: Boolean, sources: In
     val missingNames = buildList {
         if (!status.listenerAccess) add("读取通知")
         if (!status.canNotify) add("确认卡")
+        if (status.headsUpOff) add("横幅")
         if (!status.batteryOk) add("后台")
         if (xiaomi && status.autostart == DeviceStatus.Tri.NO) add("自启动")
     }

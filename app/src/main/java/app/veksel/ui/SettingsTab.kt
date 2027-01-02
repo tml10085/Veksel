@@ -53,6 +53,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.veksel.BuildConfig
 import app.veksel.capture.PaymentListenerService
+import app.veksel.capture.ConfirmNotifier
 import app.veksel.capture.QuickRecordTileService
 import app.veksel.system.DeviceStatus
 import app.veksel.vekselApp
@@ -63,8 +64,11 @@ data class SetupStatus(
     val canNotify: Boolean,
     val batteryOk: Boolean,
     val autostart: DeviceStatus.Tri,
+    /** 确认通知能不能弹横幅（只在能发通知时有意义） */
+    val headsUp: DeviceStatus.Tri = DeviceStatus.Tri.UNKNOWN,
 ) {
-    val missing: Int get() = listOf(listenerAccess, canNotify, batteryOk, autostart != DeviceStatus.Tri.NO).count { !it }
+    val headsUpOff: Boolean get() = canNotify && headsUp == DeviceStatus.Tri.NO
+    val missing: Int get() = listOf(listenerAccess, canNotify, batteryOk, autostart != DeviceStatus.Tri.NO, !headsUpOff).count { !it }
     val allGood: Boolean get() = missing == 0
 }
 
@@ -73,6 +77,7 @@ private fun readStatus(context: Context) = SetupStatus(
     canNotify = context.vekselApp.notifier.canPost(),
     batteryOk = DeviceStatus.ignoresBatteryOptimizations(context),
     autostart = DeviceStatus.xiaomiAutostart(context),
+    headsUp = DeviceStatus.headsUp(context, ConfirmNotifier.CHANNEL_PENDING),
 )
 
 /** 每次回到前台重新读一遍（用户可能刚从系统设置回来） */
@@ -110,6 +115,17 @@ private fun SetupChecks(status: SetupStatus, connected: Boolean) {
         StatusRow("发通知（确认卡）", status.canNotify, if (status.canNotify) "已允许" else "没允许：识别到的交易只会进「待确认」列表", "允许") {
             if (Build.VERSION.SDK_INT >= 33 && tick < 1) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
             else DeviceStatus.openNotificationSettings(context)
+        }
+
+        if (status.canNotify) {
+            val (ok, text) = when (status.headsUp) {
+                DeviceStatus.Tri.YES -> true to "识别到付款时会在屏幕顶部弹出"
+                DeviceStatus.Tri.NO -> false to "关着：确认通知只会进通知栏，要下拉才看得到。请把「待确认的交易」的重要程度调成紧急/弹出"
+                DeviceStatus.Tri.UNKNOWN -> null to "小米/HyperOS 默认不让第三方 app 弹横幅，也读不到开没开。请在「待确认的交易」里打开「悬浮通知」，想在锁屏上看到也打开「锁屏通知」"
+            }
+            StatusRow("弹出横幅（悬浮通知）", ok, text, "去设置") {
+                DeviceStatus.openChannelSettings(context, ConfirmNotifier.CHANNEL_PENDING)
+            }
         }
 
         StatusRow("不限制后台（电池优化）", status.batteryOk,

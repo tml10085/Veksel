@@ -1,6 +1,7 @@
 package app.veksel.system
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -49,7 +50,24 @@ object DeviceStatus {
         }
     }
 
+    /**
+     * 确认通知能不能在屏幕顶部弹出横幅：频道重要性被调低或关掉就是 NO。
+     * 小米/HyperOS 另有「悬浮通知」开关，第三方 app 默认关着，也没有公开接口读，频道正常时返回 UNKNOWN。
+     */
+    fun headsUp(context: Context, channelId: String): Tri {
+        val ch = context.getSystemService(NotificationManager::class.java).getNotificationChannel(channelId) ?: return Tri.UNKNOWN
+        if (ch.importance < NotificationManager.IMPORTANCE_HIGH) return Tri.NO
+        return if (isXiaomi()) Tri.UNKNOWN else Tri.YES
+    }
+
     // ---------- 打开对应的系统设置页 ----------
+
+    fun openChannelSettings(context: Context, channelId: String) = start(context,
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, channelId),
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        appDetails(context))
 
     fun openListenerSettings(context: Context) = start(context,
         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), appDetails(context))
