@@ -19,6 +19,7 @@ import app.veksel.data.PendingTransaction
 import app.veksel.data.TxKind
 import app.veksel.data.needsReview
 import app.veksel.ui.MainActivity
+import app.veksel.ui.QuickRecordActivity
 import app.veksel.vekselApp
 
 /** 识别到交易后发「记一笔 / 修改 / 忽略」确认通知（不用悬浮窗） */
@@ -96,11 +97,9 @@ class ConfirmNotifier(private val context: Context) {
 
     fun cancel(pendingId: Long) = NotificationManagerCompat.from(context).cancel(notificationId(pendingId))
 
+    /** 「修改」和点通知本身：打开半屏面板核对（面板里还能点「完整编辑」进 app） */
     private fun activityIntent(pendingId: Long, req: Int): PendingIntent {
-        val i = Intent(context, MainActivity::class.java)
-            .setAction("app.veksel.OPEN_PENDING.$pendingId")
-            .putExtra(MainActivity.EXTRA_PENDING_ID, pendingId)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val i = QuickRecordActivity.editPending(context, pendingId)
         return PendingIntent.getActivity(context, requestCode(pendingId, req), i,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }

@@ -87,6 +87,8 @@ import app.veksel.data.QuickDraft
 import app.veksel.data.TransactionEntity
 import app.veksel.data.TxKind
 import app.veksel.data.TxOrigin
+import app.veksel.data.PendingStatus
+import app.veksel.data.needsReview
 import app.veksel.vekselApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -104,10 +106,13 @@ class QuickRecordActivity : ComponentActivity() {
     /** 截图识别带过来的时间（0 = 没有，用保存时的时间）和来源标记 */
     private var incomingTime by mutableLongStateOf(0L)
     private var fromScreenshot by mutableStateOf(false)
+    /** 从确认通知的「修改」来：核对这条待确认交易（0 = 不是） */
+    private var incomingPendingId by mutableLongStateOf(0L)
 
     private fun readExtras(i: Intent?) {
         incomingTime = i?.getLongExtra(EXTRA_OCCURRED_AT, 0L) ?: 0L
         fromScreenshot = i?.getBooleanExtra(EXTRA_FROM_SCREENSHOT, false) ?: false
+        incomingPendingId = i?.getLongExtra(EXTRA_PENDING_ID, 0L) ?: 0L
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,6 +133,7 @@ class QuickRecordActivity : ComponentActivity() {
                     launchSeq = launchSeq,
                     occurredAt = incomingTime,
                     fromScreenshot = fromScreenshot,
+                    pendingId = incomingPendingId,
                     onDismiss = { finish() },
                 )
             }
@@ -151,6 +157,17 @@ class QuickRecordActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OCCURRED_AT = "app.veksel.extra.OCCURRED_AT"
         const val EXTRA_FROM_SCREENSHOT = "app.veksel.extra.FROM_SCREENSHOT"
+        const val EXTRA_PENDING_ID = "app.veksel.extra.PENDING_ID"
+
+        /**
+         * 确认通知的「修改」：打开面板核对一条待确认交易，点「记一笔」才入账。
+         * 入口是 exported 的，别的 app 也能带这个 id 拉起，但一样只是显示给用户看、要用户自己点，不会直接写账。
+         */
+        fun editPending(context: android.content.Context, pendingId: Long): Intent =
+            Intent(context, QuickRecordActivity::class.java)
+                .setAction("app.veksel.EDIT_PENDING.$pendingId")
+                .putExtra(EXTRA_PENDING_ID, pendingId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** 截图识别后打开速记面板预填（照样要用户点「记一笔」） */
         fun prefill(context: android.content.Context, uri: Uri, occurredAt: Long?, fromScreenshot: Boolean): Intent =
@@ -171,7 +188,7 @@ private fun parseIncomingUri(uri: Uri?): SchemeRequest? {
 }
 
 @Composable
-private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromScreenshot: Boolean, onDismiss: () -> Unit) {
+private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromScreenshot: Boolean, pendingId: Long, onDismiss: () -> Unit) {
     // 面板显示状态：收起时先播放滑下动画，播完再 onDismiss（关掉窗口）
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     val dismiss: () -> Unit = { shown.targetState = false }
@@ -206,6 +223,22 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
     var saving by remember { mutableStateOf(false) }
     // 手动改过的时间（0 = 没改：用带进来的时间，没有就用保存时的时间）
     var pickedTime by rememberSaveable { mutableLongStateOf(0L) }
+    // 待确认交易的原始时间（核对模式）
+    var pendingTime by rememberSaveable { mutableLongStateOf(0L) }
+    val baseTime = if (pendingId > 0L) pendingTime else occurredAt
+    // 核对模式显示用：来源、提示、原文（不存 saveable，重建后重新读）
+    var pendingInfo by remember { mutableStateOf<PendingInfo?>(null) }
+    LaunchedEffect(pendingId, launchSeq) {
+        pendingInfo = if (pendingId > 0L) repo.pending.get(pendingId)?.let { p ->
+            PendingInfo(
+                source = repo.rules.sourceName(p.sourceId),
+                needsReview = p.needsReview,
+                duplicate = p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null,
+                newCard = p.card?.takeIf { repo.defaultAccountFor(p) == null },
+                rawText = if (p.needsReview) repo.rawCaptures.get(p.rawCaptureId)?.text else null,
+            )
+        } else null
+    }
 
     // 初始化：有 URI 参数时按 URI 预填，否则尝试恢复 30 分钟内的草稿或默认上次账户
     LaunchedEffect(launchSeq, accounts, categories) {
@@ -213,9 +246,34 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
         if (initializedSeq == launchSeq) return@LaunchedEffect
         skipDraftSave = false
         pickedTime = 0L
+        pendingTime = 0L
 
         val req = parseIncomingUri(uri)
-        if (req != null) {
+        val pendingTx = if (pendingId > 0L) repo.pending.get(pendingId) else null
+        if (pendingId > 0L) {
+            // 核对待确认交易：按识别结果预填；已经记过/忽略过的直接关掉
+            if (pendingTx == null || pendingTx.status != PendingStatus.PENDING) {
+                Toast.makeText(context, tr("这笔已经处理过了", "This one has already been handled"), Toast.LENGTH_SHORT).show()
+                skipDraftSave = true
+                initializedSeq = launchSeq
+                dismiss()
+                return@LaunchedEffect
+            }
+            restoredFromDraft = false
+            kind = pendingTx.kind
+            amountExpr = Money.fromMinor(pendingTx.amountMinor, pendingTx.currency).stripTrailingZeros().toPlainString()
+            toAmountExpr = ""
+            activeField = "FROM"
+            currency = pendingTx.currency
+            accountId = repo.defaultAccountFor(pendingTx)?.id ?: 0L
+            toAccountId = accounts.firstOrNull { it.id != accountId }?.id ?: 0L
+            categoryId = repo.defaultCategoryFor(pendingTx)?.id ?: 0L
+            userPickedCategory = false
+            merchant = pendingTx.merchant.orEmpty()
+            note = ""
+            showDetails = merchant.isNotBlank()
+            pendingTime = pendingTx.occurredAt
+        } else if (req != null) {
             restoredFromDraft = false
             kind = when (req.kind) {
                 SchemeKind.EXPENSE -> TxKind.EXPENSE
@@ -296,7 +354,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
 
     // 切后台、滑回桌面或收起面板时立即暂存未保存草稿（外部 URI 临时调用不覆盖手写草稿）
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (!skipDraftSave && uri == null) {
+        if (!skipDraftSave && uri == null && pendingId <= 0L) {
             repo.settings.saveQuickDraft(
                 QuickDraft(
                     kind = kind,
@@ -377,8 +435,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
             val req = parseIncomingUri(uri)
             scope.launch {
                 try {
-                    repo.saveTransaction(
-                    TransactionEntity(
+                    val draft = TransactionEntity(
                         kind = kind,
                         amountMinor = minor,
                         currency = cur,
@@ -388,11 +445,19 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                         categoryId = if (kind == TxKind.TRANSFER) null else categoryId.takeIf { it > 0L },
                         merchant = merchant.trim().ifEmpty { null },
                         note = note.trim().ifEmpty { null },
-                        occurredAt = pickedTime.takeIf { it > 0L } ?: occurredAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        occurredAt = pickedTime.takeIf { it > 0L } ?: baseTime.takeIf { it > 0L } ?: System.currentTimeMillis(),
                         origin = if (fromScreenshot) TxOrigin.SCREENSHOT_OCR else TxOrigin.QUICK_PANEL,
                         sourceId = req?.sourceId,
                     )
-                    )
+                    if (pendingId > 0L) {
+                        // 待确认交易：按用户改过的内容入账（来源字段由 confirm 填），收掉通知
+                        val p = repo.pending.get(pendingId)
+                            ?: throw IllegalStateException(tr("这条待确认已经不在了", "This pending item no longer exists"))
+                        repo.confirm(p, draft)
+                        context.vekselApp.notifier.cancel(pendingId)
+                    } else {
+                        repo.saveTransaction(draft)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -403,8 +468,10 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                     return@launch
                 }
                 skipDraftSave = true
-                repo.settings.clearQuickDraft()
-                repo.settings.lastQuickAccountId = accountId
+                if (pendingId <= 0L) {
+                    repo.settings.clearQuickDraft()
+                    repo.settings.lastQuickAccountId = accountId
+                }
                 val accName = fromAccount?.name.orEmpty()
                 Toast.makeText(
                     context,
@@ -486,7 +553,31 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                         repo.settings.clearQuickDraft()
                     }
                 }
+                if (pendingId > 0L) {
+                    SmallTextButton(tr("忽略", "Ignore")) {
+                        skipDraftSave = true
+                        scope.launch {
+                            repo.dismiss(pendingId)
+                            context.vekselApp.notifier.cancel(pendingId)
+                            dismiss()
+                        }
+                    }
+                }
                 SmallTextButton(tr("收起", "Close"), dismiss)
+            }
+
+            // 核对待确认交易：来源和提示，需要冲减/账户实际扣款等再打开完整编辑页
+            if (pendingId > 0L) {
+                PendingBanner(pendingInfo) {
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java)
+                            .setAction("app.veksel.OPEN_PENDING.$pendingId")
+                            .putExtra(MainActivity.EXTRA_PENDING_ID, pendingId)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    )
+                    skipDraftSave = true
+                    dismiss()
+                }
             }
 
             // 金额大字：左边币种标签，右边金额，下面一行算式结果
@@ -520,7 +611,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
             }
 
             // 时间：默认是带进来的时间（截图上认出的），没有就是现在；点日期或时间改
-            val shownTime = pickedTime.takeIf { it > 0L } ?: occurredAt.takeIf { it > 0L }
+            val shownTime = pickedTime.takeIf { it > 0L } ?: baseTime.takeIf { it > 0L }
             val ctx = LocalContext.current
             // 面板窗口是深色透明主题，弹窗主题跟着 app 的深浅色走
             val dlgTheme = if (c.dark) android.R.style.Theme_Material_Dialog else android.R.style.Theme_Material_Light_Dialog
@@ -640,6 +731,42 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 onSubmit = ::submit,
             )
         }
+        }
+    }
+}
+
+/** 核对模式顶部要显示的东西 */
+private class PendingInfo(
+    val source: String,
+    val needsReview: Boolean,
+    val duplicate: Boolean,
+    /** 还没记住账户的新卡 */
+    val newCard: String?,
+    /** 规则没认出时给用户看的通知原文 */
+    val rawText: String?,
+)
+
+@Composable
+private fun PendingBanner(info: PendingInfo?, onFullEdit: () -> Unit) {
+    val c = V.colors
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.bg)
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tr("核对这笔", "Check this payment") + (info?.source?.let { " · $it" } ?: ""),
+                Modifier.weight(1f), color = c.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            )
+            SmallTextButton(tr("完整编辑", "Full edit"), onFullEdit)
+        }
+        if (info == null) return@Column
+        if (info.needsReview) Text(tr("规则没认出这条通知，金额是从原文里找的，请核对", "No rule matched this notification; the amount was picked from the text, please check"), color = c.warnText, fontSize = 12.sp)
+        info.newCard?.let { Text(tr("新卡 $it：选一次账户，以后自动记住", "New card $it: pick an account once; it's remembered after that"), color = c.warnText, fontSize = 12.sp) }
+        if (info.duplicate) Text(tr("⚠ 可能和另一笔重复", "⚠ Possible duplicate"), color = c.warnText, fontSize = 12.sp)
+        info.rawText?.takeIf { it.isNotBlank() }?.let {
+            Text(it, color = c.muted, fontSize = 12.sp, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }

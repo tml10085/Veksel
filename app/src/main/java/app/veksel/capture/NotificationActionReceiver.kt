@@ -23,7 +23,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     ConfirmNotifier.ACTION_CONFIRM -> {
                         val txId = app.repo.quickConfirm(id)
                         if (txId != null) app.notifier.cancel(id)
-                        else app.notifier.showMessage(id, tr("没能自动记账：请打开 Veksel 选择账户", "Couldn't record automatically: open Veksel and pick an account"))
+                        else app.notifier.showMessage(id, tr("没能自动记账：请点开核对并选择账户", "Couldn't record automatically: tap to check and pick an account"))
                     }
                     ConfirmNotifier.ACTION_DISMISS -> {
                         app.repo.dismiss(id)
