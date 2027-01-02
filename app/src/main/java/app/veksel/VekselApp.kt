@@ -39,6 +39,7 @@ class VekselApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        app.veksel.system.CrashLog.install(this)
         Lang.refresh(this)
         notifier.createChannel()
         appScope.launch {

@@ -148,6 +148,12 @@ object V {
     val hyper: Boolean @Composable get() = LocalUiStyle.current == UiStyle.HYPER
 }
 
+/** 主题背景色（不含跟随壁纸取色），给窗口底色用 */
+internal fun themeBackground(style: UiStyle, dark: Boolean): Color = when (style) {
+    UiStyle.MD -> if (dark) MdDark.bg else MdLight.bg
+    UiStyle.HYPER -> if (dark) HyperDark.bg else HyperLight.bg
+}
+
 @Composable
 fun VekselTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current

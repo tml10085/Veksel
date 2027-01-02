@@ -1,4 +1,5 @@
 <resources>
-    <color name="background">#FFFBFDF9</color>
+    <!-- 启动窗口底色：和默认 HyperOS 浅色背景一样，打开时不闪 -->
+    <color name="background">#FFEEF2F8</color>
     <color name="launcher_bg">#FF1F6E5A</color>
 </resources>

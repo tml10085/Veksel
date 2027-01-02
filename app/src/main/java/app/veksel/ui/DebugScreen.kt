@@ -68,6 +68,36 @@ private fun statusLabel(s: CaptureStatus) = when (s) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+/** 最近的崩溃和进程退出记录，可以复制发给开发者 */
+@Composable
+private fun CrashSection() {
+    val context = LocalContext.current
+    var crashes by remember { mutableStateOf(app.veksel.system.CrashLog.read(context)) }
+    val exits = remember { app.veksel.system.CrashLog.exitReasons(context) }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(tr("最近退出", "Recent exits"), style = MaterialTheme.typography.titleSmall)
+        if (exits.isEmpty()) Text("—", style = MaterialTheme.typography.bodySmall)
+        exits.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text(tr("崩溃记录", "Crash log"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+        if (crashes.isBlank()) Text("—", style = MaterialTheme.typography.bodySmall)
+        else Text(crashes.take(3000), style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 40)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                val text = tr("最近退出：\n", "Recent exits:\n") + exits.joinToString("\n") + "\n\n" + crashes
+                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Veksel crash", text))
+                Toast.makeText(context, tr("已复制", "Copied"), Toast.LENGTH_SHORT).show()
+            }) { Text(tr("复制", "Copy")) }
+            if (crashes.isNotBlank()) OutlinedButton(onClick = {
+                app.veksel.system.CrashLog.clear(context)
+                crashes = ""
+            }) { Text(tr("清除", "Clear")) }
+        }
+    }
+}
+
+@Composable
 fun DebugScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
     val repo = context.vekselApp.repo
@@ -101,6 +131,8 @@ fun DebugScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     Text(tr("白名单：", "Watched: ") + repo.rules.engine.watchedPackages.sorted().joinToString(tr("、", ", ")),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                HorizontalDivider()
+                CrashSection()
                 HorizontalDivider()
             }
             if (list.isEmpty()) item {

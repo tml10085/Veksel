@@ -1,0 +1,4 @@
+<resources>
+    <!-- 深色模式下的启动窗口底色 -->
+    <color name="background">#FF0B0F19</color>
+</resources>

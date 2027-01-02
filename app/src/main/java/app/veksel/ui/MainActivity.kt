@@ -1,6 +1,8 @@
 package app.veksel.ui
 
 import android.content.Intent
+import androidx.compose.ui.graphics.toArgb
+import app.veksel.vekselApp
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -12,7 +14,11 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
 
 /** 页面。首页带底部三个标签，其余页面压在它上面，按返回键退回。 */
 sealed interface Route {
@@ -28,9 +34,16 @@ sealed interface Route {
     data object Report : Route
 }
 
-class NavState : ViewModel() {
+class NavState(private val saved: SavedStateHandle) : ViewModel() {
     val stack = mutableStateListOf<Route>(Route.Home)
-    val tab = mutableIntStateOf(0)
+    /** 当前标签页。存进 SavedStateHandle：进程被系统杀掉或崩溃重启后，回到原来的标签而不是账单页 */
+    val tab = mutableIntStateOf(saved.get<Int>(KEY_TAB) ?: 0)
+
+    init {
+        viewModelScope.launch { snapshotFlow { tab.intValue }.collect { saved[KEY_TAB] = it } }
+    }
+
+    private companion object { const val KEY_TAB = "tab" }
 
     fun push(r: Route) { stack.add(r) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -43,6 +56,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         app.veksel.Lang.refresh(this)
+        // 窗口底色跟着当前主题，切页/重建时不闪一下别的颜色
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowBg()))
         if (savedInstanceState == null) handle(intent)
         setContent {
             VekselTheme {
@@ -65,6 +80,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun windowBg(): Int {
+        val s = vekselApp.repo.settings
+        val dark = when (s.darkMode.value) {
+            app.veksel.data.DarkMode.SYSTEM -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            app.veksel.data.DarkMode.LIGHT -> false
+            app.veksel.data.DarkMode.DARK -> true
+        }
+        return themeBackground(s.uiStyle.value, dark).toArgb()
+    }
+
     companion object {
         const val EXTRA_PENDING_ID = "pending_id"
     }
@@ -74,7 +99,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SystemBarsFollowTheme(activity: ComponentActivity) {
     val dark = V.colors.dark
-    DisposableEffect(dark) {
+    val bg = V.colors.bg.toArgb()
+    DisposableEffect(dark, bg) {
+        activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
         activity.enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
             navigationBarStyle = SystemBarStyle.auto(LIGHT_NAV_SCRIM, DARK_NAV_SCRIM) { dark },
