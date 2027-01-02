@@ -64,7 +64,7 @@ internal fun FxCostPanel(summary: FxCostSummary, base: String, label: String, on
             )
 
             // 按渠道：付钱的那个账户
-            val channels = counted.groupBy { it.row.accountName }
+            val channels = counted.groupBy { app.veksel.accName(it.row.accountName) }
                 .map { (name, list) -> Triple(name, list, list.sumOf { it.costBase!! }) }
                 .sortedByDescending { it.third }
             if (channels.size > 1 || items.size > 1) {
@@ -135,7 +135,7 @@ private fun MdFxCost(
                 }
             }
         }
-        val channels = counted.groupBy { it.row.accountName }
+        val channels = counted.groupBy { app.veksel.accName(it.row.accountName) }
             .map { (name, list) -> Triple(name, list, list.sumOf { it.costBase!! }) }
             .sortedByDescending { it.third }
         channels.forEach { (name, list, cost) ->
@@ -188,7 +188,7 @@ private fun FxCostRow(item: FxCostItem, onOpen: (Long) -> Unit) {
     val r = item.row
     val leg = item.leg
     val title = when (r.kind) {
-        TxKind.TRANSFER -> "${r.accountName} → ${r.toAccountName ?: "?"}"
+        TxKind.TRANSFER -> "${app.veksel.accName(r.accountName)} → ${app.veksel.accName(r.toAccountName) ?: "?"}"
         else -> r.merchant ?: app.veksel.catName(r.categoryName) ?: if (r.kind == TxKind.EXPENSE) tr("外币消费", "Foreign spend") else tr("外币收入", "Foreign income")
     }
     Row(

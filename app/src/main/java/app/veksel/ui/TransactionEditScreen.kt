@@ -253,7 +253,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
             Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("余额调整", "Balance adjustment"), style = MaterialTheme.typography.titleMedium)
                 Text(Fmt.signed(adj.kind, adj.amountMinor, adj.currency), style = MaterialTheme.typography.headlineSmall)
-                Text(Fmt.full(adj.occurredAt) + " · " + (allAccounts.firstOrNull { it.id == adj.accountId }?.name ?: ""),
+                Text(Fmt.full(adj.occurredAt) + " · " + (app.veksel.accName(allAccounts.firstOrNull { it.id == adj.accountId }?.name) ?: ""),
                     style = MaterialTheme.typography.bodyMedium)
                 Text(tr("校准账户余额时自动记的差额，不算支出也不算收入。不对的话删掉，再到账户里重新校准。", "The difference recorded when the account balance was adjusted; it's neither spending nor income. If it's wrong, delete it and adjust the account again."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -296,14 +296,14 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                             toAccountId = accounts.firstOrNull { it.id != accountId }?.id ?: 0L
                         }
                     },
-                    label = { Text(tr("转账 / 还款", "Transfer / repayment")) },
+                    label = { Text(tr("转账 / 还款", "Transfer")) },
                 )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = amountText, onValueChange = { amountText = it; error = null },
-                    label = { Text(if (kind == TxKind.TRANSFER) tr("转出金额（支持加减，如 50-5）", "Amount sent (sums allowed, e.g. 50-5)") else tr("金额（支持加减，如 50-5）", "Amount (sums allowed, e.g. 50-5)")) },
+                    label = { Text(if (kind == TxKind.TRANSFER) tr("转出金额（支持加减，如 50-5）", "Amount sent") else tr("金额（支持加减，如 50-5）", "Amount")) },
                     singleLine = true, modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 )
@@ -576,11 +576,11 @@ private fun AccountPicker(labelPrefix: String, accounts: List<Account>, selected
     val current = accounts.firstOrNull { it.id == selected }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(current?.let { tr("$labelPrefix：${it.name}（${it.currency}）", "$labelPrefix: ${it.name} (${it.currency})") } ?: tr("选择$labelPrefix", "Choose $labelPrefix"))
+            Text(current?.let { tr("$labelPrefix：${app.veksel.accName(it.name)}（${it.currency}）", "$labelPrefix: ${app.veksel.accName(it.name)} (${it.currency})") } ?: tr("选择$labelPrefix", "Choose $labelPrefix"))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             accounts.forEach { a ->
-                DropdownMenuItem(text = { Text(tr("${a.name}（${a.currency}）", "${a.name} (${a.currency})")) }, onClick = { open = false; onPick(a) })
+                DropdownMenuItem(text = { Text(tr("${app.veksel.accName(a.name)}（${a.currency}）", "${app.veksel.accName(a.name)} (${a.currency})")) }, onClick = { open = false; onPick(a) })
             }
         }
     }
@@ -635,7 +635,7 @@ private fun OffsetSection(
                 // 还没冲减的：不算这笔自己原来冲减的部分
                 val left = (target.amountMinor - target.offsetTotalMinor + ownOffsetMinor).coerceAtLeast(0)
                 Text(tr("冲减：$name", "Offsets: $name"), style = MaterialTheme.typography.titleSmall)
-                Text("${Fmt.day(target.occurredAt)} · ${target.accountName} · -${Fmt.amount(target.amountMinor, target.currency)}" +
+                Text("${Fmt.day(target.occurredAt)} · ${app.veksel.accName(target.accountName)} · -${Fmt.amount(target.amountMinor, target.currency)}" +
                     (if (left != target.amountMinor) tr(" · 还没冲减的 ${Fmt.amount(left, target.currency)}", " · ${Fmt.amount(left, target.currency)} not yet offset") else ""),
                     style = MaterialTheme.typography.bodySmall)
                 if (!target.currency.equals(incomeCurrency, ignoreCase = true)) {
@@ -666,7 +666,7 @@ private fun OffsetsOfExpense(e: TransactionEntity, offsets: List<TransactionRow>
             Text(tr("已冲减 ${Fmt.amount(total, e.currency)} · 实际花了 ${Fmt.amount((e.amountMinor - total).coerceAtLeast(0), e.currency)}", "Offset ${Fmt.amount(total, e.currency)} · actually spent ${Fmt.amount((e.amountMinor - total).coerceAtLeast(0), e.currency)}"),
                 style = MaterialTheme.typography.titleSmall)
             offsets.forEach { r ->
-                Text("+${Fmt.amount(r.amountMinor, r.currency)} · ${r.merchant ?: r.accountName} · ${Fmt.day(r.occurredAt)}",
+                Text("+${Fmt.amount(r.amountMinor, r.currency)} · ${r.merchant ?: app.veksel.accName(r.accountName)} · ${Fmt.day(r.occurredAt)}",
                     style = MaterialTheme.typography.bodySmall)
             }
             Text(tr("统计里这笔按实际花的算。要改，打开那几笔收入。", "Stats count what was actually spent. To change it, open those income entries."),
@@ -713,7 +713,7 @@ private fun OffsetPickerDialog(
                             Column(Modifier.fillMaxWidth().clickable { onPick(r) }.padding(vertical = 8.dp)) {
                                 Text(tr("${r.merchant ?: r.categoryName ?: "支出"} · -${Fmt.amount(r.amountMinor, r.currency)}", "${r.merchant ?: app.veksel.catName(r.categoryName) ?: "Expense"} · -${Fmt.amount(r.amountMinor, r.currency)}"),
                                     style = MaterialTheme.typography.bodyMedium)
-                                Text(listOfNotNull(Fmt.day(r.occurredAt), app.veksel.catName(r.categoryName).takeIf { r.merchant != null }, r.accountName,
+                                Text(listOfNotNull(Fmt.day(r.occurredAt), app.veksel.catName(r.categoryName).takeIf { r.merchant != null }, app.veksel.accName(r.accountName),
                                     if (left != r.amountMinor) tr("还没冲减的 ${Fmt.amount(left, r.currency)}", "${Fmt.amount(left, r.currency)} not yet offset") else null).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

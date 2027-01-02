@@ -121,9 +121,9 @@ internal fun MdFilterBar(
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MdDropChip(
-                label = accounts.firstOrNull { it.id == accountId }?.name ?: tr("全部账户", "All accounts"),
+                label = app.veksel.accName(accounts.firstOrNull { it.id == accountId }?.name) ?: tr("全部账户", "All accounts"),
                 active = accountId != 0L,
-                options = listOf(0L to tr("全部账户", "All accounts")) + accounts.map { it.id to (if (it.archived) tr("${it.name}（已归档）", "${it.name} (archived)") else it.name) },
+                options = listOf(0L to tr("全部账户", "All accounts")) + accounts.map { it.id to (if (it.archived) tr("${app.veksel.accName(it.name)}（已归档）", "${app.veksel.accName(it.name)} (archived)") else app.veksel.accName(it.name)) },
                 onPick = onAccount,
             )
             if (currencies.size > 1 || currency.isNotEmpty()) {

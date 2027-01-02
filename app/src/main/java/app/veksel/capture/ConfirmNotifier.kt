@@ -52,7 +52,7 @@ class ConfirmNotifier(private val context: Context) {
             if (p.needsReview) add(tr("规则没认出这条通知，金额是从原文里找的，请点「修改」核对", "No rule matched this notification; the amount was picked from the text. Tap Edit to check"))
             p.merchant?.let { add(it) }
             val target = when {
-                account != null -> tr("记到：${account.name}", "To: ${account.name}") + (category?.let { " · ${app.veksel.catName(it.name)}" } ?: "")
+                account != null -> tr("记到：${app.veksel.accName(account.name)}", "To: ${app.veksel.accName(account.name)}") + (category?.let { " · ${app.veksel.catName(it.name)}" } ?: "")
                 p.card != null -> tr("新卡 ${p.card}：请点「修改」选一次账户，以后自动记住", "New card ${p.card}: tap Edit and pick an account once; it's remembered after that")
                 else -> tr("没有绑定这个来源的账户，请点「修改」选择", "No account is linked to this source; tap Edit to pick one")
             }

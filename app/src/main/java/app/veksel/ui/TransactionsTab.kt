@@ -477,7 +477,7 @@ private fun Notice(text: String, bg: Color, actions: List<Pair<String, () -> Uni
 internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean, onClick: () -> Unit) {
     val c = V.colors
     val hyper = V.hyper
-    val transferRoute = if (r.kind == TxKind.TRANSFER) "${r.accountName} → ${r.toAccountName ?: "?"}" else null
+    val transferRoute = if (r.kind == TxKind.TRANSFER) "${app.veksel.accName(r.accountName)} → ${app.veksel.accName(r.toAccountName) ?: "?"}" else null
     val title = when (r.kind) {
         TxKind.TRANSFER -> r.merchant ?: transferRoute!!
         TxKind.EXPENSE -> r.merchant ?: app.veksel.catName(r.categoryName) ?: tr("支出", "Expense")
@@ -490,7 +490,7 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
         TxOrigin.RECURRING -> tr("周期", "Recurring")
         else -> null
     }
-    val where = if (r.kind == TxKind.TRANSFER) transferRoute.takeIf { r.merchant != null } else r.accountName
+    val where = if (r.kind == TxKind.TRANSFER) transferRoute.takeIf { r.merchant != null } else app.veksel.accName(r.accountName)
     val category = app.veksel.catName(r.categoryName).takeIf { r.kind.isFlow && r.merchant != null }
     // 冲减用的收入：标出冲减的是哪笔，不算收入
     val offsetTag = if (r.offsetOfId != null) tr("冲减 ", "Offsets ") + (r.offsetTargetName ?: tr("一笔支出", "an expense")) else null

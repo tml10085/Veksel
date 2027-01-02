@@ -89,6 +89,15 @@ fun catName(name: String): String = if (Lang.english) CATEGORY_EN[name] ?: name 
 @JvmName("catNameOrNull")
 fun catName(name: String?): String? = name?.let { catName(it) }
 
+/** 内置默认账户的中英文名：数据库里存中文，英文界面下没改过名的显示英文（和内置分类一样） */
+private val ACCOUNT_NAMES = listOf("支付宝" to "Alipay", "微信" to "WeChat", "现金" to "Cash")
+
+fun accName(name: String): String =
+    if (Lang.english) ACCOUNT_NAMES.firstOrNull { it.first == name }?.second ?: name else name
+
+@JvmName("accNameOrNull")
+fun accName(name: String?): String? = name?.let { accName(it) }
+
 /** 通知来源的英文名（规则文件里写的是中文名） */
 private val SOURCE_EN = mapOf("支付宝" to "Alipay", "微信支付" to "WeChat Pay", "手动" to "Manual")
 

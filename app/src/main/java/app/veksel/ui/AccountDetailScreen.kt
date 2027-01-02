@@ -72,7 +72,7 @@ fun AccountDetailScreen(id: Long, onBack: () -> Unit, onEdit: () -> Unit, onOpen
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = subPageBottom())) {
         item(key = "top") {
-            VBackBar(account.name, onBack, subtitle = cur) {
+            VBackBar(app.veksel.accName(account.name), onBack, subtitle = cur) {
                 VIconButton(VIcons.Edit, tr("编辑账户", "Edit account"), onClick = onEdit)
             }
         }

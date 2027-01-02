@@ -156,7 +156,7 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
                 }
             }
             val targetText = account?.let { acc ->
-                tr("记到：${acc.name}", "To: ${acc.name}") + (app.veksel.catName(categoryName)?.let { " · $it" } ?: "")
+                tr("记到：${app.veksel.accName(acc.name)}", "To: ${app.veksel.accName(acc.name)}") + (app.veksel.catName(categoryName)?.let { " · $it" } ?: "")
             } ?: p.card?.let { tr("新卡 $it：请点「修改」选一次账户，以后自动记住", "New card $it: tap Edit and pick an account once; it's remembered after that") }
                 ?: tr("没有绑定这个来源的账户，请点「修改」", "No account is linked to this source; tap Edit")
             Text(targetText, color = c.muted, fontSize = 12.sp)

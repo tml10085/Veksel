@@ -93,7 +93,7 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
         original = a
         currencyLocked = !repo.canChangeCurrency(id)
         if (!loaded) {
-            name = a.name; currency = a.currency; initial = Fmt.editable(a.initialBalanceMinor, a.currency)
+            name = app.veksel.accName(a.name); currency = a.currency; initial = Fmt.editable(a.initialBalanceMinor, a.currency)
             sources = a.sourceIds; loaded = true
         }
     }
@@ -109,7 +109,8 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
         }
         if (error != null || init == null) return
         val a = (original ?: Account(name = "", currency = cur)).copy(
-            name = name.trim(), currency = cur, initialBalanceMinor = init, sourceIds = sources,
+            // 显示的是内置账户的翻译名、没改过时保留原来存的名字
+            name = original?.name?.takeIf { app.veksel.accName(it) == name.trim() } ?: name.trim(), currency = cur, initialBalanceMinor = init, sourceIds = sources,
         )
         scope.launch {
             when (repo.saveAccount(a)) {

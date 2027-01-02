@@ -472,7 +472,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                     repo.settings.clearQuickDraft()
                     repo.settings.lastQuickAccountId = accountId
                 }
-                val accName = fromAccount?.name.orEmpty()
+                val accName = app.veksel.accName(fromAccount?.name).orEmpty()
                 Toast.makeText(
                     context,
                     tr("已记：${Fmt.signed(kind, minor, cur)}（$accName）", "Recorded: ${Fmt.signed(kind, minor, cur)} ($accName)"),
@@ -830,7 +830,7 @@ private fun AccountChipsRow(
     ) {
         Text(label, color = V.colors.muted, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp))
         accounts.forEach { a ->
-            Pill("${a.name} · ${a.currency}", a.id == selectedId) { onSelect(a) }
+            Pill("${app.veksel.accName(a.name)} · ${a.currency}", a.id == selectedId) { onSelect(a) }
         }
     }
 }

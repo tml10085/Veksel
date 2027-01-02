@@ -136,7 +136,7 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             r.inStats &&
                 (accountId == 0L || r.accountId == accountId) &&
                 (currency.isEmpty() || r.currency.equals(currency, ignoreCase = true)) &&
-                (kw.isEmpty() || listOfNotNull(r.merchant, r.note, r.categoryName, r.accountName).any { it.contains(kw, ignoreCase = true) })
+                (kw.isEmpty() || listOfNotNull(r.merchant, r.note, r.categoryName, app.veksel.catName(r.categoryName), r.accountName, app.veksel.accName(r.accountName)).any { it.contains(kw, ignoreCase = true) })
         }
     }
     val conv = remember(filtered, base) {
@@ -357,9 +357,9 @@ private fun FilterBar(
     Column(Modifier.padding(horizontal = 14.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DropChip(
-                label = accounts.firstOrNull { it.id == accountId }?.name ?: tr("全部账户", "All accounts"),
+                label = app.veksel.accName(accounts.firstOrNull { it.id == accountId }?.name) ?: tr("全部账户", "All accounts"),
                 active = accountId != 0L,
-                options = listOf(0L to tr("全部账户", "All accounts")) + accounts.map { it.id to (if (it.archived) tr("${it.name}（已归档）", "${it.name} (archived)") else it.name) },
+                options = listOf(0L to tr("全部账户", "All accounts")) + accounts.map { it.id to (if (it.archived) tr("${app.veksel.accName(it.name)}（已归档）", "${app.veksel.accName(it.name)} (archived)") else app.veksel.accName(it.name)) },
                 onPick = onAccount,
             )
             DropChip(

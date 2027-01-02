@@ -197,7 +197,7 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
                     Text(tr("记到账户", "Record to account"), color = c.text, fontSize = 14.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         accounts.forEach { a ->
-                            FilterChip(selected = a.id == accountId, onClick = { accountId = a.id }, label = { Text(a.name) })
+                            FilterChip(selected = a.id == accountId, onClick = { accountId = a.id }, label = { Text(app.veksel.accName(a.name)) })
                         }
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

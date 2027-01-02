@@ -113,7 +113,7 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(a.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                Text(app.veksel.accName(a.name), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val sources = a.sources().map { repo.rules.sourceName(it) }
                                 if (sources.isNotEmpty()) {
@@ -220,10 +220,10 @@ private fun MdAccountRow(a: Account, b: AccountBalance?, sources: List<String>, 
             Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(c.text.copy(alpha = if (c.dark) 0.08f else 0.055f)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(a.name.trim().take(1).uppercase(), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(app.veksel.accName(a.name).trim().take(1).uppercase(), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
         Column(Modifier.weight(1f)) {
-            Text(a.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.veksel.accName(a.name), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (sources.isEmpty()) tr("手动记账", "Manual") else sources.joinToString(" · "), color = c.muted, fontSize = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
             if ((b?.otherCurrencyCount ?: 0) > 0) {
