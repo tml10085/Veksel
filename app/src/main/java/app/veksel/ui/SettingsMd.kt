@@ -303,17 +303,22 @@ internal fun MdAppearanceGroup() {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SettingIcon("palette")
-                Text(tr("首页主卡颜色", "Home card colour"), Modifier.weight(1f), color = V.colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                HeroColors.all.forEach { h ->
-                    val on = h.key == heroKey || (HeroColors.all.none { it.key == heroKey } && h == HeroColors.all.first())
-                    Box(
-                        Modifier.size(26.dp)
-                            .then(if (on) Modifier.border(2.dp, V.colors.text, CircleShape) else Modifier)
-                            .padding(if (on) 4.dp else 1.dp)
-                            .clip(CircleShape).background(h.color)
-                            .clickable { settings.setHeroColor(h.key) }
-                            .semantics { contentDescription = tr(h.label, h.key.replaceFirstChar { it.uppercase() }) + if (on) tr("，已选", ", selected") else "" },
-                    )
+                // 标题一行，色块在下面一行排开（放同一行时标题会被挤成好几行）
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("首页主卡颜色", "Home card colour"), color = V.colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        HeroColors.all.forEach { h ->
+                            val on = h.key == heroKey || (HeroColors.all.none { it.key == heroKey } && h == HeroColors.all.first())
+                            Box(
+                                Modifier.size(30.dp)
+                                    .then(if (on) Modifier.border(2.dp, V.colors.text, CircleShape) else Modifier)
+                                    .padding(if (on) 4.dp else 1.dp)
+                                    .clip(CircleShape).background(h.color)
+                                    .clickable { settings.setHeroColor(h.key) }
+                                    .semantics { contentDescription = tr(h.label, h.key.replaceFirstChar { it.uppercase() }) + if (on) tr("，已选", ", selected") else "" },
+                            )
+                        }
+                    }
                 }
             }
         } else {

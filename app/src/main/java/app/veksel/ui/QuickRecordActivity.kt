@@ -610,16 +610,25 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 }
             }
 
-            // 时间：默认是带进来的时间（截图上认出的），没有就是现在；点日期或时间改
-            val shownTime = pickedTime.takeIf { it > 0L } ?: baseTime.takeIf { it > 0L }
+            // 时间：直接显示年月日和时分（带进来的时间，没有就是现在）；点日期或时间改
+            val fixedTime = pickedTime.takeIf { it > 0L } ?: baseTime.takeIf { it > 0L }
+            // 没有固定时间时跟着现在走，面板开久了也不会显示旧时间
+            var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(fixedTime == null) {
+                while (fixedTime == null) { nowTick = System.currentTimeMillis(); delay(15_000) }
+            }
+            val shownTime = fixedTime ?: nowTick
             val ctx = LocalContext.current
             // 面板窗口是深色透明主题，弹窗主题跟着 app 的深浅色走
             val dlgTheme = if (c.dark) android.R.style.Theme_Material_Dialog else android.R.style.Theme_Material_Light_Dialog
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text((if (fromScreenshot) tr("截图 · ", "Screenshot · ") else "") + tr("时间", "Time"), Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
-                Pill(if (shownTime == null) tr("今天", "Today") else Fmt.day(shownTime), false) {
-                    val base = shownTime ?: System.currentTimeMillis()
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.bg)
+                    .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text((if (fromScreenshot) tr("截图 · ", "Screenshot · ") else "") + tr("时间", "Time"), Modifier.weight(1f), color = c.muted, fontSize = 13.sp)
+                TimeField(Fmt.dayWithYear(shownTime)) {
+                    val base = shownTime
                     val cal = Calendar.getInstance().apply { timeInMillis = base }
                     DatePickerDialog(ctx, dlgTheme, { _, y, m, d ->
                         pickedTime = Calendar.getInstance().apply { timeInMillis = base; set(y, m, d) }.timeInMillis
@@ -627,8 +636,8 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                         datePicker.maxDate = System.currentTimeMillis()
                     }.show()
                 }
-                Pill(if (shownTime == null) tr("现在", "Now") else Fmt.time(shownTime), false) {
-                    val base = shownTime ?: System.currentTimeMillis()
+                TimeField(Fmt.time(shownTime)) {
+                    val base = shownTime
                     val cal = Calendar.getInstance().apply { timeInMillis = base }
                     TimePickerDialog(ctx, dlgTheme, { _, h, min ->
                         pickedTime = Calendar.getInstance().apply {
@@ -769,6 +778,16 @@ private fun PendingBanner(info: PendingInfo?, onFullEdit: () -> Unit) {
             Text(it, color = c.muted, fontSize = 12.sp, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
+}
+
+/** 时间行里可以点的日期/时分：主色数字，点了弹选择器 */
+@Composable
+private fun TimeField(text: String, onClick: () -> Unit) {
+    Text(
+        text, color = V.colors.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tnum, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+    )
 }
 
 /** 面板顶部的小文字按钮 */

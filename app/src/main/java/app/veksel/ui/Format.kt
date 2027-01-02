@@ -34,6 +34,9 @@ object Fmt {
         else (if (sameYear) day else dayYear).format(Date(ms))
     }
 
+    /** 总是带年份的日期（速记面板的时间行） */
+    fun dayWithYear(ms: Long): String = (if (Lang.english) dayYearEn else dayYear).format(Date(ms))
+
     fun time(ms: Long): String = time.format(Date(ms))
     fun full(ms: Long): String = full.format(Date(ms))
 
