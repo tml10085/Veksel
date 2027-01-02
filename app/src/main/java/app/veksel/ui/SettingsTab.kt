@@ -84,119 +84,9 @@ fun rememberSetupStatus(): SetupStatus {
     return remember(tick) { readStatus(context) }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** 「我的」：状态一行 + 外观 / 记账 / 数据 / 其他 分组列表（MD 和 HyperOS 共用，细节随风格变） */
 @Composable
-fun SettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit) {
-    if (!V.hyper) {
-        MdSettingsTab(onDebug, onFx, onCategories)
-        return
-    }
-    val context = LocalContext.current
-    val repo = context.vekselApp.repo
-    val status = rememberSetupStatus()
-    val connected by PaymentListenerService.isConnected.collectAsState()
-    var showSetup by rememberSaveable { mutableStateOf(false) }
-    var showRules by rememberSaveable { mutableStateOf(false) }
-    val base by repo.settings.base.collectAsState()
-    val fxOnline by repo.settings.fxOnline.collectAsState()
-    val unlocked by remember(base) { repo.observeUnlockedCount() }.collectAsState(initial = 0)
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-    VTopBar("我的")
-    Column(
-        Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = navClearance()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        StyleCard()
-
-        // 四项都正常时折叠成一行，点开看详情
-        if (status.allGood && !showSetup) {
-            EntryGroup {
-                EntryRow("通知读取", if (connected) "正常 ✓" else "已授权，还没连上", ok = connected) { showSetup = true }
-            }
-        } else Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("自动记账需要的设置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (status.allGood) TextButton(onClick = { showSetup = false }) { Text("收起") }
-                }
-
-                SetupChecks(status, connected)
-            }
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("快捷速记（扫码不弹通知时用）", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "把「记一笔」磁贴加到下拉控制中心：支付宝/微信前台扫码没弹通知时，下拉点一下即可在当前页面上方弹出半屏运算键盘，记完直接回到原应用。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        OutlinedButton(onClick = { QuickRecordTileService.requestAddTile(context) }) {
-                            Text("添加到控制中心")
-                        }
-                    }
-                    OutlinedButton(onClick = {
-                        context.startActivity(Intent(context, QuickRecordActivity::class.java))
-                    }) {
-                        Text("打开半屏速记")
-                    }
-                }
-                Text(
-                    "外部 URL 调用：veksel://dialog?amount=25.5&currency=CNY&merchant=店名（只预填，点「记一笔」才入账）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        EntryGroup {
-            EntryRow(
-                "汇率与主币种",
-                if (unlocked > 0) "$base · $unlocked 笔缺汇率" else "$base · " + if (fxOnline) "联网汇率" else "只用手填汇率",
-                ok = if (unlocked > 0) false else null,
-                onClick = onFx,
-            )
-            VRowDivider(iconInset = 16.dp)
-            EntryRow("分类管理", "增删、排序、图标", onClick = onCategories)
-        }
-
-        val supported = repo.rules.sources.count { it.patterns.isNotEmpty() }
-        EntryGroup {
-            EntryRow(
-                "识别规则",
-                if (repo.rules.errors.isNotEmpty()) "规则文件有错" else "$supported 个来源已支持",
-                ok = if (repo.rules.errors.isNotEmpty()) false else null,
-                expanded = showRules,
-            ) { showRules = !showRules }
-            if (showRules) {
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repo.rules.sources.forEach { s ->
-                        Text("${s.name}：" + if (s.patterns.isEmpty()) "还没有规则（等真实通知样本）" else "${s.patterns.size} 条规则，版本 ${s.version}",
-                            color = V.colors.muted, fontSize = 13.sp)
-                    }
-                    repo.rules.errors.forEach { e ->
-                        Text("规则文件 ${e.file} 有错：${e.message}", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                    }
-                }
-            }
-            VRowDivider(iconInset = 16.dp)
-            EntryRow("调试", "收到的原始通知、复制样本", onClick = onDebug)
-        }
-
-        ExportCard()
-
-        UpdateEntry()
-
-        Text("Veksel ${BuildConfig.VERSION_NAME} · 账单只存在本机" + if (fxOnline) "，联网只取汇率和检查更新" else "，联网只检查更新",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 6.dp))
-    }
-    }
-}
+fun SettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit) = SettingsList(onDebug, onFx, onCategories)
 
 /** 自动记账需要的几项系统设置，逐项显示状态和「去开启」按钮 */
 @Composable
@@ -246,9 +136,8 @@ private fun SetupChecks(status: SetupStatus, connected: Boolean) {
     }
 }
 
-/** MD：状态一行 + 外观 / 记账 / 数据 / 其他 分组列表 */
 @Composable
-private fun MdSettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit) {
+private fun SettingsList(onDebug: () -> Unit, onFx: () -> Unit, onCategories: () -> Unit) {
     val repo = LocalContext.current.vekselApp.repo
     val status = rememberSetupStatus()
     val connected by PaymentListenerService.isConnected.collectAsState()
@@ -275,96 +164,6 @@ private fun MdSettingsTab(onDebug: () -> Unit, onFx: () -> Unit, onCategories: (
             color = V.colors.faint, fontSize = 11.5.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = navClearance()),
         )
-    }
-}
-
-/** 一组入口行（白卡片） */
-@Composable
-internal fun EntryGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().vSurface(), content = content)
-}
-
-/** 入口行：左边标题，右边状态小字 + 箭头。ok=true 绿色，false 红色，null 灰色 */
-@Composable
-internal fun EntryRow(title: String, trailing: String, ok: Boolean? = null, expanded: Boolean? = null, onClick: () -> Unit) {
-    val c = V.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, Modifier.weight(1f), color = c.text, fontSize = 15.sp)
-        Text(
-            trailing, fontSize = 13.sp,
-            color = when (ok) { true -> c.income; false -> MaterialTheme.colorScheme.error; null -> c.muted },
-        )
-        Text(if (expanded == true) " ⌃" else " ›", color = c.muted, fontSize = 15.sp)
-    }
-}
-
-/** 界面风格、深色模式、跟随壁纸取色（立即生效，存在 Settings 里） */
-@Composable
-private fun StyleCard() {
-    val settings = LocalContext.current.vekselApp.repo.settings
-    val c = V.colors
-    val style by settings.uiStyle.collectAsState()
-    val dark by settings.darkMode.collectAsState()
-    val dynamic by settings.dynamicColor.collectAsState()
-    val expenseRed by settings.expenseRed.collectAsState()
-    val hidden by settings.hideAmounts.collectAsState()
-    val heroKey by settings.heroColor.collectAsState()
-    Column(
-        Modifier.fillMaxWidth().vSurface().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("界面风格", color = c.muted, fontSize = 12.sp)
-        VSegmented(listOf(UiStyle.MD to "MD", UiStyle.HYPER to "HyperOS"), style, settings::setUiStyle)
-        Text("深色模式", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        VSegmented(
-            listOf(DarkMode.SYSTEM to "跟随系统", DarkMode.LIGHT to "浅色", DarkMode.DARK to "深色"),
-            dark, settings::setDarkMode,
-        )
-        if (style == UiStyle.HYPER) {
-            Text("首页主卡颜色", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HeroColors.all.forEach { h ->
-                    val on = h.key == heroKey || (HeroColors.all.none { it.key == heroKey } && h == HeroColors.all.first())
-                    Box(
-                        Modifier.size(32.dp)
-                            .then(if (on) Modifier.border(2.dp, c.text, CircleShape) else Modifier)
-                            .padding(if (on) 4.dp else 0.dp)
-                            .clip(CircleShape).background(h.color)
-                            .clickable { settings.setHeroColor(h.key) }
-                            .semantics { contentDescription = h.label + if (on) "，已选" else "" },
-                    )
-                }
-            }
-        }
-        val canDynamic = Build.VERSION.SDK_INT >= 31
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("跟随壁纸取色", color = c.text, fontSize = 15.sp)
-                Text(if (canDynamic) "只对 MD 风格有效" else "需要 Android 12 以上", color = c.muted, fontSize = 12.sp)
-            }
-            Switch(
-                checked = dynamic && canDynamic,
-                onCheckedChange = settings::setDynamicColor,
-                enabled = canDynamic && style == UiStyle.MD,
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("支出金额用红色", color = c.text, fontSize = 15.sp)
-                Text("关着时支出用正文颜色，红色只留给警告", color = c.muted, fontSize = 12.sp)
-            }
-            Switch(checked = expenseRed, onCheckedChange = settings::setExpenseRed)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("隐藏金额", color = c.text, fontSize = 15.sp)
-                Text("给别人看手机、截图时用；首页汇总卡上的眼睛也能切换", color = c.muted, fontSize = 12.sp)
-            }
-            Switch(checked = hidden, onCheckedChange = settings::setHideAmounts)
-        }
     }
 }
 

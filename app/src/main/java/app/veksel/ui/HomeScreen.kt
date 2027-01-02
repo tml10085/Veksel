@@ -141,6 +141,7 @@ fun HomeScreen(nav: NavState) {
             ),
             selected = tab,
             onSelect = { nav.tab.intValue = it },
+            position = { pager.currentPage + pager.currentPageOffsetFraction },
             modifier = Modifier.align(Alignment.BottomCenter)
                 .graphicsLayer { translationY = hide * size.height },
             haze = haze,

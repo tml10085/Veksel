@@ -34,27 +34,6 @@ import app.veksel.system.Updater
 import app.veksel.vekselApp
 import java.util.Locale
 
-/** 「我的」里的检查更新入口：有新版本时右边写版本号，点开看说明、下载安装 */
-@Composable
-internal fun UpdateEntry() {
-    val updater = LocalContext.current.vekselApp.updater
-    val s by updater.state.collectAsState()
-    var open by rememberSaveable { mutableStateOf(false) }
-    EntryGroup {
-        EntryRow(
-            "检查更新",
-            when {
-                s.found != null -> "有新版本 " + UpdateCheck.label(s.found!!)
-                s.checking -> "正在检查…"
-                else -> "当前 ${BuildConfig.VERSION_NAME}"
-            },
-            ok = if (s.found != null) true else null,
-            onClick = { open = true },
-        )
-    }
-    if (open) UpdateDialog { open = false }
-}
-
 @Composable
 internal fun UpdateDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current

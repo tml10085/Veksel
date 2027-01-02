@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -552,12 +556,20 @@ fun VFloatingNavBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     haze: HazeState? = null,
+    /** 页面滑动时的实时位置（0..items-1，可带小数）：色块跟着手指走，不等页面停稳 */
+    position: (() -> Float)? = null,
 ) {
     val c = V.colors
     val shape = RoundedCornerShape(50)
+    val pos = androidx.compose.runtime.rememberUpdatedState(position ?: { selected.toFloat() })
+    val last = items.lastIndex.toFloat()
+    // 图标和文字的选中色：滑过一半就换
+    val current by androidx.compose.runtime.remember {
+        androidx.compose.runtime.derivedStateOf { kotlin.math.round(pos.value().coerceIn(0f, last)).toInt() }
+    }
     val blur = haze != null && HazeBlurDefaults.isBlurEnabledByDefault()
     val navBg = if (blur) c.navBg.copy(alpha = 0.66f) else c.navBg
-    Row(
+    Box(
         modifier
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = NavBottomGap)
@@ -580,18 +592,26 @@ fun VFloatingNavBar(
             .background(navBg)
             .border(0.6.dp, c.navStroke, shape)
             .padding(horizontal = 5.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 选中色块：位置只在绘制阶段读，滑动时不触发重组
+        Box(
+            Modifier.fillMaxWidth(1f / items.size).fillMaxHeight()
+                .graphicsLayer { translationX = pos.value().coerceIn(0f, last) * size.width }
+                .padding(horizontal = 2.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(c.primarySoft),
+        )
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         items.forEachIndexed { i, item ->
-            val on = i == selected
+            val on = i == current
             val tint = if (on) c.primary else c.muted
             Column(
-                Modifier.weight(1f).padding(horizontal = 2.dp)
+                Modifier.weight(1f).fillMaxHeight().padding(horizontal = 2.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(if (on) c.primarySoft else Color.Transparent)
                     .clickable { onSelect(i) }
                     .padding(top = 5.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Box {
                     Icon(item.icon, null, Modifier.size(22.dp), tint = tint)
@@ -603,6 +623,7 @@ fun VFloatingNavBar(
                 Text(item.label, fontSize = 10.sp, lineHeight = 13.sp, color = tint,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
             }
+        }
         }
     }
 }

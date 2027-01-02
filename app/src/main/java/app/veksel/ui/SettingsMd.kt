@@ -4,6 +4,9 @@ import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +75,7 @@ internal object SettingGlyphs {
         "undo" to "M9 14l-5-5 5-5 M4 9h10a6 6 0 0 1 0 12h-3",
         "cloud" to "M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A3.8 3.8 0 0 1 17.5 18Z",
         "update" to "M12 4v12 M7 11l5 5 5-5 M5 20h14",
+        "palette" to "M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3.5 3H16a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 21Z M7.5 11.5h0 M10 7.5h0 M14.5 7.5h0",
     )
     private val cache = HashMap<String, ImageVector>()
 
@@ -265,6 +269,7 @@ internal fun MdAppearanceGroup() {
     val dynamic by settings.dynamicColor.collectAsState()
     val expenseRed by settings.expenseRed.collectAsState()
     val hidden by settings.hideAmounts.collectAsState()
+    val heroKey by settings.heroColor.collectAsState()
     var pickStyle by rememberSaveable { mutableStateOf(false) }
     var pickDark by rememberSaveable { mutableStateOf(false) }
     val styles = listOf(UiStyle.MD to "MD", UiStyle.HYPER to "HyperOS")
@@ -277,8 +282,30 @@ internal fun MdAppearanceGroup() {
         MdSettingDivider()
         MdSettingRow("moon", "深色模式", trailing = darks.first { it.first == dark }.second) { pickDark = true }
         MdSettingDivider()
-        MdSwitchRow("drop", "跟随壁纸取色", if (canDynamic) null else "需要 Android 12 以上",
-            checked = dynamic && canDynamic, enabled = canDynamic, onChange = settings::setDynamicColor)
+        if (style == UiStyle.HYPER) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SettingIcon("palette")
+                Text("首页主卡颜色", Modifier.weight(1f), color = V.colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                HeroColors.all.forEach { h ->
+                    val on = h.key == heroKey || (HeroColors.all.none { it.key == heroKey } && h == HeroColors.all.first())
+                    Box(
+                        Modifier.size(26.dp)
+                            .then(if (on) Modifier.border(2.dp, V.colors.text, CircleShape) else Modifier)
+                            .padding(if (on) 4.dp else 1.dp)
+                            .clip(CircleShape).background(h.color)
+                            .clickable { settings.setHeroColor(h.key) }
+                            .semantics { contentDescription = h.label + if (on) "，已选" else "" },
+                    )
+                }
+            }
+        } else {
+            MdSwitchRow("drop", "跟随壁纸取色", if (canDynamic) null else "需要 Android 12 以上",
+                checked = dynamic && canDynamic, enabled = canDynamic, onChange = settings::setDynamicColor)
+        }
         MdSettingDivider()
         MdSwitchRow("red", "支出金额用红色", "关着时支出用正文颜色", expenseRed, onChange = settings::setExpenseRed)
         MdSettingDivider()

@@ -160,7 +160,7 @@ fun ExportCard() {
 
     var exportDialog by remember { mutableStateOf(false) }
 
-    if (!V.hyper) {
+    run {
         MdGroupTitle("数据")
         MdGroup {
             MdSettingRow("export", "导出", sub = lastExportText(lastExport), trailing = "JSON · CSV") { exportDialog = true }
@@ -176,29 +176,6 @@ fun ExportCard() {
             }
             MdSettingDivider()
             AutoBackupRow()
-        }
-    } else Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("备份与恢复", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "数据只在本机，卸载或换手机前请导出。JSON 是完整备份，可以在这里恢复；CSV 是交易流水，能用 Excel 打开。都不包含通知原文。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick = { jsonLauncher.launch(Exporter.defaultFileName(ExportFormat.JSON.ext)) }) { Text("导出 JSON") }
-                OutlinedButton(onClick = { csvLauncher.launch(Exporter.defaultFileName(ExportFormat.CSV.ext)) }) { Text("导出 CSV") }
-                OutlinedButton(enabled = !busy, onClick = { openLauncher.launch(arrayOf("*/*")) }) { Text("从备份恢复") }
-            }
-            Text(lastExportText(lastExport), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            undoFile?.let { f ->
-                Text(
-                    "撤销上次替换恢复（回到 ${formatTime(SafetyCopies.savedAt(f))} 恢复前的数据）",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(enabled = !busy) { confirmUndo = true }.padding(vertical = 4.dp),
-                )
-            }
-            AutoBackupSection()
         }
     }
 
