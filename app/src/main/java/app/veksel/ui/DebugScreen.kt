@@ -66,8 +66,6 @@ private fun statusLabel(s: CaptureStatus) = when (s) {
     CaptureStatus.UNWATCHED -> tr("调试记录", "Debug log")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 /** 最近的崩溃和进程退出记录，可以复制发给开发者 */
 @Composable
 private fun CrashSection() {
@@ -97,6 +95,7 @@ private fun CrashSection() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DebugScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
