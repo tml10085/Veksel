@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -57,11 +59,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.Json
 
 private fun statusLabel(s: CaptureStatus) = when (s) {
-    CaptureStatus.PARSED -> "已识别"
-    CaptureStatus.IGNORED -> "规则忽略"
-    CaptureStatus.NO_MATCH -> "没有规则匹配"
-    CaptureStatus.FAILED -> "解析失败"
-    CaptureStatus.UNWATCHED -> "调试记录"
+    CaptureStatus.PARSED -> tr("已识别", "Recognized")
+    CaptureStatus.IGNORED -> tr("规则忽略", "Ignored by rule")
+    CaptureStatus.NO_MATCH -> tr("没有规则匹配", "No rule matched")
+    CaptureStatus.FAILED -> tr("解析失败", "Parse failed")
+    CaptureStatus.UNWATCHED -> tr("调试记录", "Debug log")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,8 +77,8 @@ fun DebugScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("原始通知") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(VIcons.ChevronLeft, "返回", Modifier.size(22.dp)) } },
+            title = { Text(tr("原始通知", "Raw notifications")) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(VIcons.ChevronLeft, tr("返回", "Back"), Modifier.size(22.dp)) } },
         )
     }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
@@ -84,8 +86,8 @@ fun DebugScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("记录所有 app 的通知", style = MaterialTheme.typography.titleSmall)
-                            Text("用来找包名、看通知格式。会记下聊天等其他通知的内容（只存在本机），用完请关掉并清除。",
+                            Text(tr("记录所有 app 的通知", "Log notifications from all apps"), style = MaterialTheme.typography.titleSmall)
+                            Text(tr("用来找包名、看通知格式。会记下聊天等其他通知的内容（只存在本机），用完请关掉并清除。", "For finding package names and notification formats. Records the content of other notifications such as chats (kept on this phone only); turn it off and clear when done."),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = captureAll, onCheckedChange = { repo.settings.setCaptureAll(it) })
@@ -93,16 +95,16 @@ fun DebugScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     OutlinedButton(onClick = {
                         scope.launch {
                             val n = repo.rawCaptures.deleteUnwatched()
-                            Toast.makeText(context, "清除了 $n 条调试记录", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("清除了 $n 条调试记录", "Cleared $n debug entries"), Toast.LENGTH_SHORT).show()
                         }
-                    }) { Text("清除调试记录") }
-                    Text("白名单：" + repo.rules.engine.watchedPackages.sorted().joinToString("、"),
+                    }) { Text(tr("清除调试记录", "Clear debug log")) }
+                    Text(tr("白名单：", "Watched: ") + repo.rules.engine.watchedPackages.sorted().joinToString(tr("、", ", ")),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider()
             }
             if (list.isEmpty()) item {
-                Text("还没收到通知。", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("还没收到通知。", "No notifications yet."), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(list, key = { it.id }) { r ->
                 Column(Modifier.fillMaxWidth().clickable { onOpen(r.id) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -128,8 +130,8 @@ fun RawDetailScreen(id: Long, onBack: () -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("通知原文") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(VIcons.ChevronLeft, "返回", Modifier.size(22.dp)) } },
+            title = { Text(tr("通知原文", "Notification text")) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(VIcons.ChevronLeft, tr("返回", "Back"), Modifier.size(22.dp)) } },
         )
     }) { padding ->
         val r = raw ?: return@Scaffold
@@ -140,26 +142,26 @@ fun RawDetailScreen(id: Long, onBack: () -> Unit) {
         ) {
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Field("包名", r.packageName)
-                    Field("状态", statusLabel(r.status) + (r.detail?.let { "（$it）" } ?: ""))
-                    Field("通知时间", Fmt.full(r.postedAt))
-                    Field("标题", r.title)
-                    Field("正文", r.text)
-                    Field("长文本", r.bigText)
-                    Field("副文本", r.subText)
+                    Field(tr("包名", "Package"), r.packageName)
+                    Field(tr("状态", "Status"), statusLabel(r.status) + (r.detail?.let { tr("（$it）", " ($it)") } ?: ""))
+                    Field(tr("通知时间", "Posted"), Fmt.full(r.postedAt))
+                    Field(tr("标题", "Title"), r.title)
+                    Field(tr("正文", "Text"), r.text)
+                    Field(tr("长文本", "Big text"), r.bigText)
+                    Field(tr("副文本", "Sub text"), r.subText)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { showSample = true }) { Text("复制为样本 JSON") }
+                Button(onClick = { showSample = true }) { Text(tr("复制为样本 JSON", "Copy as sample JSON")) }
                 if (r.status != CaptureStatus.UNWATCHED) OutlinedButton(onClick = {
                     scope.launch {
                         val out = app.repo.reparse(r.id)
                         out?.created?.let { app.notifier.showPending(it) }
-                        Toast.makeText(context, if (out?.created != null) "已生成待确认" else "已重新解析", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, if (out?.created != null) tr("已生成待确认", "Created a pending item") else tr("已重新解析", "Parsed again"), Toast.LENGTH_SHORT).show()
                     }
-                }) { Text("重新解析") }
+                }) { Text(tr("重新解析", "Parse again")) }
             }
-            Text("复制样本时数字会自动打码（时间日期和商户名保留），复制前可以在预览里再改。",
+            Text(tr("复制样本时数字会自动打码（时间日期和商户名保留），复制前可以在预览里再改。", "Numbers are masked automatically when copying a sample (times, dates and merchant names are kept); you can edit the preview before copying."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -169,7 +171,7 @@ fun RawDetailScreen(id: Long, onBack: () -> Unit) {
 private fun Field(label: String, value: String?) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text(value ?: "（无）", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+        Text(value ?: tr("（无）", "(none)"), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -204,13 +206,13 @@ internal fun SampleCopyDialog(r: RawCapture, onDismiss: () -> Unit) {
     var text by remember(r.id) { mutableStateOf(sampleJson(r)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("复制为样本") },
+        title = { Text(tr("复制为样本", "Copy as sample")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("数字已自动换掉（时间日期保留）。样本会放进公开仓库，复制前请再看一眼。",
+                Text(tr("数字已自动换掉（时间日期保留）。样本会放进公开仓库，复制前请再看一眼。", "Numbers were replaced automatically (times and dates kept). Samples go into a public repository, so please check before copying."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (mightNamePerson(r)) {
-                    Text("这条可能是转账或收款：标题或正文里可能有对方的真实名字，请把名字改掉再复制。",
+                    Text(tr("这条可能是转账或收款：标题或正文里可能有对方的真实名字，请把名字改掉再复制。", "This may be a transfer or incoming payment: the title or text may contain the other person's real name. Please change it before copying."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 OutlinedTextField(
@@ -222,12 +224,12 @@ internal fun SampleCopyDialog(r: RawCapture, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { copy(context, text); onDismiss() }) { Text("复制") }
+            TextButton(onClick = { copy(context, text); onDismiss() }) { Text(tr("复制", "Copy")) }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { text = sampleJson(r) }) { Text("换一组数字") }
-                TextButton(onClick = onDismiss) { Text("取消") }
+                TextButton(onClick = { text = sampleJson(r) }) { Text(tr("换一组数字", "Other numbers")) }
+                TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) }
             }
         },
     )
@@ -235,6 +237,6 @@ internal fun SampleCopyDialog(r: RawCapture, onDismiss: () -> Unit) {
 
 internal fun copy(context: Context, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java)
-    cm.setPrimaryClip(ClipData.newPlainText("Veksel 样本", text))
-    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+    cm.setPrimaryClip(ClipData.newPlainText(tr("Veksel 样本", "Veksel sample"), text))
+    Toast.makeText(context, tr("已复制", "Copied"), Toast.LENGTH_SHORT).show()
 }

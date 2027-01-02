@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,11 +57,11 @@ internal fun UpdateDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (found != null) "新版本 " + UpdateCheck.label(found) else "检查更新") },
+        title = { Text(if (found != null) tr("新版本 ", "New version ") + releaseLabel(found) else tr("检查更新", "Check for updates")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "当前 ${BuildConfig.VERSION_NAME}" + if (updater.isDevBuild) " · 测试版：所有版本都会提醒" else " · 只提醒正式版",
+                    tr("当前 ${BuildConfig.VERSION_NAME}", "Current ${BuildConfig.VERSION_NAME}") + if (updater.isDevBuild) tr(" · 测试版：所有版本都会提醒", " · test build: notified about every build") else tr(" · 只提醒正式版", " · notified about stable releases only"),
                     color = c.muted, fontSize = 12.sp,
                 )
                 if (found != null) {
@@ -70,7 +72,7 @@ internal fun UpdateDialog(onDismiss: () -> Unit) {
                             modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
                         )
                     }
-                    if (found.apkSize > 0) Text("安装包 ${mb(found.apkSize)}", color = c.muted, fontSize = 12.sp)
+                    if (found.apkSize > 0) Text(tr("安装包 ${mb(found.apkSize)}", "Download ${mb(found.apkSize)}"), color = c.muted, fontSize = 12.sp)
                     when (val d = s.download) {
                         is Updater.Download.Running -> {
                             val p = d.progress
@@ -78,27 +80,27 @@ internal fun UpdateDialog(onDismiss: () -> Unit) {
                             else LinearProgressIndicator(Modifier.fillMaxWidth())
                         }
                         is Updater.Download.Failed -> Text(d.message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                        is Updater.Download.Ready -> Text("已下载好。系统会弹出安装确认，装完 Veksel 会重新打开。", color = c.muted, fontSize = 12.sp)
+                        is Updater.Download.Ready -> Text(tr("已下载好。系统会弹出安装确认，装完 Veksel 会重新打开。", "Downloaded. The system will ask to confirm the install; Veksel reopens afterwards."), color = c.muted, fontSize = 12.sp)
                         Updater.Download.Idle -> {}
                     }
                     if (waitingPermission && !updater.canInstall()) {
-                        Text("请在打开的设置页里允许 Veksel「安装未知应用」，再回来。", color = c.warnText, fontSize = 12.sp)
+                        Text(tr("请在打开的设置页里允许 Veksel「安装未知应用」，再回来。", "In the settings page that opened, allow Veksel to install unknown apps, then come back."), color = c.warnText, fontSize = 12.sp)
                     }
                 } else {
                     Text(
                         when {
-                            s.checking -> "正在检查…"
-                            s.error != null -> "检查失败：${s.error}"
-                            s.checkedAt > 0 -> "已是最新。上次检查：${Fmt.full(s.checkedAt)}"
-                            else -> "还没检查过。"
+                            s.checking -> tr("正在检查…", "Checking…")
+                            s.error != null -> tr("检查失败：${s.error}", "Check failed: ${s.error}")
+                            s.checkedAt > 0 -> tr("已是最新。上次检查：${Fmt.full(s.checkedAt)}", "Up to date. Last checked: ${Fmt.full(s.checkedAt)}")
+                            else -> tr("还没检查过。", "Not checked yet.")
                         },
                         color = if (s.error != null) MaterialTheme.colorScheme.error else c.text, fontSize = 13.sp,
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("每天自动检查", color = c.text, fontSize = 14.sp)
-                        Text("只访问 GitHub，不带个人信息", color = c.muted, fontSize = 11.sp)
+                        Text(tr("每天自动检查", "Check daily"), color = c.text, fontSize = 14.sp)
+                        Text(tr("只访问 GitHub，不带个人信息", "Only contacts GitHub, no personal data"), color = c.muted, fontSize = 11.sp)
                     }
                     Switch(auto, { settings.setAutoUpdateCheck(it) })
                 }
@@ -106,25 +108,25 @@ internal fun UpdateDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             when {
-                found == null -> TextButton(enabled = !s.checking, onClick = { updater.check() }) { Text("检查") }
+                found == null -> TextButton(enabled = !s.checking, onClick = { updater.check() }) { Text(tr("检查", "Check")) }
                 else -> when (val d = s.download) {
                     is Updater.Download.Running -> TextButton(enabled = false, onClick = {}) {
-                        Text(d.progress?.let { "下载中 ${(it * 100).toInt()}%" } ?: "下载中…")
+                        Text(d.progress?.let { tr("下载中 ${(it * 100).toInt()}%", "Downloading ${(it * 100).toInt()}%") } ?: tr("下载中…", "Downloading…"))
                     }
                     is Updater.Download.Ready -> TextButton(onClick = {
                         if (updater.canInstall()) updater.install(context, d.file)
                         else { waitingPermission = true; updater.openInstallPermission(context) }
-                    }) { Text("安装") }
-                    else -> TextButton(onClick = { updater.download(found) }) { Text("下载并安装") }
+                    }) { Text(tr("安装", "Install")) }
+                    else -> TextButton(onClick = { updater.download(found) }) { Text(tr("下载并安装", "Download and install")) }
                 }
             }
         },
         dismissButton = {
             Row {
                 if (found != null && s.download !is Updater.Download.Running) {
-                    TextButton(enabled = !s.checking, onClick = { updater.check() }) { Text("重新检查") }
+                    TextButton(enabled = !s.checking, onClick = { updater.check() }) { Text(tr("重新检查", "Check again")) }
                 }
-                TextButton(onClick = onDismiss) { Text("关闭") }
+                TextButton(onClick = onDismiss) { Text(tr("关闭", "Close")) }
             }
         },
     )
@@ -139,3 +141,15 @@ private fun plainNotes(md: String): String = md.lines().joinToString("\n") { lin
 }.trim()
 
 private fun mb(bytes: Long): String = String.format(Locale.ROOT, "%.1f MB", bytes / 1024.0 / 1024.0)
+
+/** 版本名：正式版「1.2.0」，测试版「build 64（测试版）」/「build 64 (test)」 */
+internal fun releaseLabel(r: app.veksel.core.ReleaseInfo): String {
+    // ReleaseInfo 在 core 模块里，跨模块的属性不能智能转换，先取到局部变量
+    val version = r.version
+    val build = r.build
+    return when {
+        version != null -> version.joinToString(".")
+        build != null -> tr("build ${build}（测试版）", "build ${build} (test)")
+        else -> r.tag
+    }
+}

@@ -1,5 +1,6 @@
 package app.veksel.ui
 
+import app.veksel.Lang
 import app.veksel.core.Money
 import app.veksel.data.TxKind
 import java.text.SimpleDateFormat
@@ -10,13 +11,27 @@ import java.util.Locale
 object Fmt {
     private val day = SimpleDateFormat("M月d日 EEE", Locale.CHINA)
     private val dayYear = SimpleDateFormat("yyyy年M月d日 EEE", Locale.CHINA)
+    private val dayEn = SimpleDateFormat("EEE, MMM d", Locale.ENGLISH)
+    private val dayYearEn = SimpleDateFormat("EEE, MMM d, yyyy", Locale.ENGLISH)
+    private val monthsEn = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+    /** 英文月份缩写（1..12） */
+    fun monthName(month: Int): String = monthsEn[(month - 1).coerceIn(0, 11)]
+
+    /** 「2026年12月」/「Dec 2026」 */
+    fun yearMonth(year: Int, month: Int): String = if (Lang.english) "${monthName(month)} $year" else "${year}年${month}月"
+
+    /** 「12月29日」/「Dec 29」 */
+    fun monthDay(month: Int, day: Int): String = if (Lang.english) "${monthName(month)} $day" else "${month}月${day}日"
     private val time = SimpleDateFormat("HH:mm", Locale.CHINA)
     private val full = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA)
 
     fun day(ms: Long): String {
         val now = Calendar.getInstance()
         val c = Calendar.getInstance().apply { timeInMillis = ms }
-        return if (c.get(Calendar.YEAR) == now.get(Calendar.YEAR)) day.format(Date(ms)) else dayYear.format(Date(ms))
+        val sameYear = c.get(Calendar.YEAR) == now.get(Calendar.YEAR)
+        return if (Lang.english) (if (sameYear) dayEn else dayYearEn).format(Date(ms))
+        else (if (sameYear) day else dayYear).format(Date(ms))
     }
 
     fun time(ms: Long): String = time.format(Date(ms))

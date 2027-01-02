@@ -1,5 +1,7 @@
 package app.veksel.data
 
+import app.veksel.tr
+
 import java.io.File
 
 /**
@@ -20,7 +22,7 @@ object SafetyCopies {
         tmp.writeText(json, Charsets.UTF_8)
         if (!tmp.renameTo(f)) {
             tmp.delete()
-            error("保存恢复前的数据失败")
+            error(tr("保存恢复前的数据失败", "Couldn't save the pre-restore data"))
         }
         all(dir).drop(KEEP).forEach { it.delete() }
         return f

@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        app.veksel.Lang.refresh(this)
         if (savedInstanceState == null) handle(intent)
         setContent {
             VekselTheme {

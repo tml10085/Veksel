@@ -1,5 +1,7 @@
 package app.veksel.capture
 
+import app.veksel.tr
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -93,13 +95,13 @@ object ScreenshotOcr {
                 }
             }.getOrNull()?.let { return it }
         }
-        throw first.exceptionOrNull() ?: IllegalStateException("打不开这张图片")
+        throw first.exceptionOrNull() ?: IllegalStateException(tr("打不开这张图片", "Can't open this image"))
     }
 
     private fun decodeWithFactory(context: Context, uri: Uri): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("打不开这张图片（读不出尺寸）")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error(tr("打不开这张图片（读不出尺寸）", "Can't open this image (no size)"))
         var sample = 1
         while (bounds.outWidth / sample > MAX_WIDTH) sample *= 2
         val opts = BitmapFactory.Options().apply {
@@ -107,7 +109,7 @@ object ScreenshotOcr {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-            ?: error("打不开这张图片")
+            ?: error(tr("打不开这张图片", "Can't open this image"))
     }
 
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->

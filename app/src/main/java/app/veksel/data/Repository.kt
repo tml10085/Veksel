@@ -1,5 +1,7 @@
 package app.veksel.data
 
+import app.veksel.tr
+
 import androidx.room.withTransaction
 import app.veksel.core.Direction
 import app.veksel.core.Duplicates
@@ -408,12 +410,12 @@ class Repository(
      */
     private suspend fun normalizeTransferFields(t: TransactionEntity): TransactionEntity {
         return if (t.kind == TxKind.TRANSFER) {
-            require(t.toAccountId != null && t.toAccountId != t.accountId) { "转账必须选择不同的转入账户" }
+            require(t.toAccountId != null && t.toAccountId != t.accountId) { tr("转账必须选择不同的转入账户", "A transfer needs a different destination account") }
             val toAmount = t.toAmountMinor ?: run {
                 // 只有同币种转账才能用转出金额顶上；跨币种时两边的数（甚至小数位数）都不一样
                 val toCurrency = db.accounts().get(t.toAccountId)?.currency
                 require(toCurrency == null || toCurrency.equals(t.currency, ignoreCase = true)) {
-                    "跨币种转账要填转入金额（$toCurrency）"
+                    tr("跨币种转账要填转入金额（$toCurrency）", "A cross-currency transfer needs the amount received ($toCurrency)")
                 }
                 t.amountMinor
             }
@@ -422,7 +424,7 @@ class Repository(
             val accountCurrency = db.accounts().get(t.accountId)?.currency
             val keep = t.accountAmountMinor != null && (t.kind == TxKind.EXPENSE || t.kind == TxKind.INCOME) &&
                 accountCurrency != null && !accountCurrency.equals(t.currency, ignoreCase = true)
-            if (keep) require(t.accountAmountMinor!! > 0) { "账户实际扣款 / 入账金额必须大于 0" }
+            if (keep) require(t.accountAmountMinor!! > 0) { tr("账户实际扣款 / 入账金额必须大于 0", "The account amount must be above 0") }
             t.copy(toAccountId = null, toAmountMinor = null, accountAmountMinor = if (keep) t.accountAmountMinor else null)
         }
     }
@@ -443,12 +445,12 @@ class Repository(
     private suspend fun normalizeOffset(t: TransactionEntity): TransactionEntity {
         if (t.kind != TxKind.INCOME || t.offsetOfId == null) return t.copy(offsetOfId = null, offsetMinor = null)
         val target = db.transactions().get(t.offsetOfId)?.takeIf { it.kind == TxKind.EXPENSE && it.id != t.id }
-            ?: throw IllegalArgumentException("被冲减的那笔支出不在了，请重新选")
+            ?: throw IllegalArgumentException(tr("被冲减的那笔支出不在了，请重新选", "The offset expense no longer exists; please pick again"))
         val minor = (if (target.currency.equals(t.currency, ignoreCase = true)) t.amountMinor else t.offsetMinor)
-            ?.takeIf { it > 0 } ?: throw IllegalArgumentException("跨币种冲减要填冲减多少（${target.currency}）")
+            ?.takeIf { it > 0 } ?: throw IllegalArgumentException(tr("跨币种冲减要填冲减多少（${target.currency}）", "A cross-currency offset needs the amount (${target.currency})"))
         val left = target.amountMinor - db.transactions().offsetTotal(target.id, excludeId = t.id)
         require(minor <= left) {
-            "超过了那笔支出还没冲减的部分（还剩 ${Money.format(left.coerceAtLeast(0), target.currency)} ${target.currency}）"
+            tr("超过了那笔支出还没冲减的部分（还剩 ${Money.format(left.coerceAtLeast(0), target.currency)} ${target.currency}）", "More than what's left to offset on that expense (${Money.format(left.coerceAtLeast(0), target.currency)} ${target.currency} left)")
         }
         return t.copy(offsetMinor = minor)
     }
@@ -459,9 +461,9 @@ class Repository(
         val covered = db.transactions().offsetTotal(t.id, excludeId = 0)
         if (covered == 0L) return
         val old = db.transactions().get(t.id) ?: return
-        require(old.currency.equals(t.currency, ignoreCase = true)) { "这笔支出已经被冲减过，不能改币种；先取消那几笔冲减" }
+        require(old.currency.equals(t.currency, ignoreCase = true)) { tr("这笔支出已经被冲减过，不能改币种；先取消那几笔冲减", "This expense has offsets, so its currency can't change; remove those offsets first") }
         require(t.amountMinor >= covered) {
-            "这笔支出已经被冲减了 ${Money.format(covered, t.currency)} ${t.currency}，金额不能比它小"
+            tr("这笔支出已经被冲减了 ${Money.format(covered, t.currency)} ${t.currency}，金额不能比它小", "This expense is already offset by ${Money.format(covered, t.currency)} ${t.currency}; the amount can't be lower")
         }
     }
 
@@ -499,12 +501,12 @@ class Repository(
      */
     suspend fun adjustBalance(accountId: Long, actualMinor: Long, now: Long = System.currentTimeMillis()): Long? =
         db.withTransaction {
-            val account = db.accounts().get(accountId) ?: error("账户不存在")
+            val account = db.accounts().get(accountId) ?: error(tr("账户不存在", "Account doesn't exist"))
             val diff = actualMinor - balanceOf(accountId)
             if (diff == 0L) return@withTransaction null
             db.transactions().insert(withLockedRate(TransactionEntity(
                 kind = TxKind.ADJUST, amountMinor = diff, currency = account.currency, accountId = accountId,
-                note = "余额调整", occurredAt = now, createdAt = now, origin = TxOrigin.MANUAL,
+                note = tr("余额调整", "Balance adjustment"), occurredAt = now, createdAt = now, origin = TxOrigin.MANUAL,
             )))
             diff
         }
@@ -742,7 +744,7 @@ class Repository(
     /** 新分类放在同级最后；改名、换图标直接更新 */
     suspend fun saveCategory(c: Category): Long = db.withTransaction {
         val name = c.name.trim()
-        require(name.isNotEmpty()) { "分类名不能为空" }
+        require(name.isNotEmpty()) { tr("分类名不能为空", "Category name can't be empty") }
         val icon = c.icon?.trim()?.takeIf { it.isNotEmpty() }
         if (c.id == 0L) {
             val order = (db.categories().all().filter { it.kind == c.kind && it.parentId == c.parentId }

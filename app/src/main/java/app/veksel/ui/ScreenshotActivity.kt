@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -84,6 +86,7 @@ class ScreenshotActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        app.veksel.Lang.refresh(this)
         val uris = sharedImages(intent)
         setContent {
             VekselTheme {
@@ -171,14 +174,14 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(c.bg).safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("截图记账", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("关闭") }
+            Text(tr("截图记账", "Record from screenshot"), color = c.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClose) { Text(tr("关闭", "Close")) }
         }
         when (val s = state) {
             is OcrState.Working -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator()
-                    Text(if (s.total > 1) "正在本机识别第 ${s.done + 1} / ${s.total} 张…" else "正在本机识别…", color = c.muted)
+                    Text(if (s.total > 1) tr("正在本机识别第 ${s.done + 1} / ${s.total} 张…", "Recognizing on this phone, ${s.done + 1} of ${s.total}…") else tr("正在本机识别…", "Recognizing on this phone…"), color = c.muted)
                 }
             }
             is OcrState.Done -> {
@@ -189,9 +192,9 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
                         onClose()
                     })
                 } else {
-                    Text("认出 ${candidates.size} 笔。点一笔可以单独修改后记；勾选的可以一起记。截图识别可能认错，记之前看一眼。",
+                    Text(tr("认出 ${candidates.size} 笔。点一笔可以单独修改后记；勾选的可以一起记。截图识别可能认错，记之前看一眼。", "Found ${candidates.size} entries. Tap one to edit and record it alone; checked ones can be recorded together. Recognition can be wrong, so have a look first."),
                         color = c.muted, fontSize = 13.sp)
-                    Text("记到账户", color = c.text, fontSize = 14.sp)
+                    Text(tr("记到账户", "Record to account"), color = c.text, fontSize = 14.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         accounts.forEach { a ->
                             FilterChip(selected = a.id == accountId, onClick = { accountId = a.id }, label = { Text(a.name) })
@@ -219,16 +222,16 @@ private fun ScreenshotScreen(uris: List<Uri>, onClose: () -> Unit) {
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    Toast.makeText(context, "没记成：${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, tr("没记成：${e.message ?: e.javaClass.simpleName}", "Not recorded: ${e.message ?: e.javaClass.simpleName}"), Toast.LENGTH_LONG).show()
                                     saving = false
                                     return@launch
                                 }
-                                Toast.makeText(context, "已记 $n 笔", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, tr("已记 $n 笔", "Recorded $n"), Toast.LENGTH_SHORT).show()
                                 onClose()
                             }
                         },
-                    ) { Text(if (chosen.isEmpty()) "勾选要记的" else "记入选中的 ${chosen.size} 笔") }
-                    TextButton(onClick = { copySample(context, s.pages, candidates.map { it.tx }) }) { Text("复制识别结果为样本") }
+                    ) { Text(if (chosen.isEmpty()) tr("勾选要记的", "Check the ones to record") else tr("记入选中的 ${chosen.size} 笔", "Record ${chosen.size} selected")) }
+                    TextButton(onClick = { copySample(context, s.pages, candidates.map { it.tx }) }) { Text(tr("复制识别结果为样本", "Copy result as sample")) }
                 }
             }
         }
@@ -248,12 +251,12 @@ private fun CandidateRow(cand: Candidate, account: Account?, onOpen: () -> Unit)
     ) {
         Checkbox(cand.selected, onCheckedChange = { cand.selected = it })
         Column(Modifier.weight(1f)) {
-            Text(tx.merchant ?: "（没认出商户）", color = c.text, fontSize = 15.sp, maxLines = 1)
+            Text(tx.merchant ?: tr("（没认出商户）", "(no merchant found)"), color = c.text, fontSize = 15.sp, maxLines = 1)
             val sub = listOfNotNull(
-                cand.occurredAt?.let { Fmt.full(it) } ?: "没认出时间，记成现在",
+                cand.occurredAt?.let { Fmt.full(it) } ?: tr("没认出时间，记成现在", "No time found; recorded as now"),
                 when {
-                    cand.opened -> "已打开单独记"
-                    cand.possibleDuplicate -> "可能已经记过"
+                    cand.opened -> tr("已打开单独记", "Opened separately")
+                    cand.possibleDuplicate -> tr("可能已经记过", "Possibly recorded already")
                     else -> null
                 },
             ).joinToString(" · ")
@@ -268,25 +271,25 @@ private fun CandidateRow(cand: Candidate, account: Account?, onOpen: () -> Unit)
 private fun OcrErrors(errors: List<String>) {
     val c = V.colors
     val context = LocalContext.current
-    Text("有 ${errors.size} 张图片打不开或识别失败：", color = c.warnDot, fontSize = 13.sp)
+    Text(tr("有 ${errors.size} 张图片打不开或识别失败：", "${errors.size} images couldn't be opened or recognized:"), color = c.warnDot, fontSize = 13.sp)
     Text(errors.joinToString("\n\n"), color = c.muted, fontSize = 11.sp, maxLines = 12)
     TextButton(onClick = {
         val report = "Veksel ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.SUPPORTED_ABIS.joinToString()}\n\n" +
             errors.joinToString("\n\n")
         val cm = context.getSystemService(ClipboardManager::class.java)
-        cm.setPrimaryClip(ClipData.newPlainText("Veksel 截图识别错误", report))
-        Toast.makeText(context, "已复制错误信息", Toast.LENGTH_SHORT).show()
-    }) { Text("复制错误信息") }
+        cm.setPrimaryClip(ClipData.newPlainText(tr("Veksel 截图识别错误", "Veksel screenshot error"), report))
+        Toast.makeText(context, tr("已复制错误信息", "Error details copied"), Toast.LENGTH_SHORT).show()
+    }) { Text(tr("复制错误信息", "Copy error details")) }
 }
 
 /** 一张图的错误说明：图片类型 + 异常链（类名、信息）+ 最里层异常的前几行调用栈 */
 private fun describeError(context: Context, uri: Uri, e: Throwable): String = buildString {
-    append("图片类型：").append(runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "未知")
+    append(tr("图片类型：", "Image type: ")).append(runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: tr("未知", "unknown"))
     var t: Throwable? = e
     var root = e
     var depth = 0
     while (t != null && depth < 5) {
-        append("\n").append(if (depth == 0) "" else "原因：").append(t.javaClass.name).append(": ").append(t.message ?: "")
+        append("\n").append(if (depth == 0) "" else tr("原因：", "Cause: ")).append(t.javaClass.name).append(": ").append(t.message ?: "")
         root = t
         t = t.cause
         depth++
@@ -298,15 +301,15 @@ private fun describeError(context: Context, uri: Uri, e: Throwable): String = bu
 private fun NothingFound(pages: List<OcrPage>, onManual: () -> Unit) {
     val c = V.colors
     val context = LocalContext.current
-    Text("没认出金额。可以手动记，或者把识别结果复制成样本发给开发者，用来改进识别。", color = c.muted, fontSize = 13.sp)
+    Text(tr("没认出金额。可以手动记，或者把识别结果复制成样本发给开发者，用来改进识别。", "No amount found. Record it by hand, or copy the result as a sample for the developer to improve recognition."), color = c.muted, fontSize = 13.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onManual) { Text("手动记一笔") }
-        if (pages.isNotEmpty()) TextButton(onClick = { copySample(context, pages, emptyList()) }) { Text("复制为样本") }
+        Button(onClick = onManual) { Text(tr("手动记一笔", "Record manually")) }
+        if (pages.isNotEmpty()) TextButton(onClick = { copySample(context, pages, emptyList()) }) { Text(tr("复制为样本", "Copy as sample")) }
     }
     Spacer(Modifier.height(4.dp))
     val text = pages.flatMap { it.lines }.joinToString("\n") { it.text }
     if (text.isNotBlank()) {
-        Text("认出的文字：", color = c.text, fontSize = 13.sp)
+        Text(tr("认出的文字：", "Recognized text:"), color = c.text, fontSize = 13.sp)
         LazyColumn { itemsIndexed(text.lines()) { _, l -> Text(l, color = c.muted, fontSize = 12.sp) } }
     }
 }
@@ -411,6 +414,6 @@ internal fun copySample(context: Context, pages: List<OcrPage>, found: List<Scre
             }
         })
     val cm = context.getSystemService(ClipboardManager::class.java)
-    cm.setPrimaryClip(ClipData.newPlainText("Veksel 截图样本", root.toString(2)))
-    Toast.makeText(context, "已复制（数字已打码；里面的人名请自己检查删掉）", Toast.LENGTH_LONG).show()
+    cm.setPrimaryClip(ClipData.newPlainText(tr("Veksel 截图样本", "Veksel screenshot sample"), root.toString(2)))
+    Toast.makeText(context, tr("已复制（数字已打码；里面的人名请自己检查删掉）", "Copied (numbers masked; please check and remove any names yourself)"), Toast.LENGTH_LONG).show()
 }

@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -68,9 +70,9 @@ fun exportReminderDue(settings: Settings, transactionCount: Int, now: Long = Sys
         now >= settings.exportReminderSnoozedUntil
 
 fun lastExportText(lastExportAt: Long, now: Long = System.currentTimeMillis()): String {
-    if (lastExportAt <= 0L) return "还没导出过"
+    if (lastExportAt <= 0L) return tr("还没导出过", "Never exported")
     val days = ((now - lastExportAt) / DAY_MILLIS).toInt()
-    return "上次导出：" + if (days <= 0) "今天" else "$days 天前"
+    return tr("上次导出：", "Last export: ") + if (days <= 0) tr("今天", "today") else tr("$days 天前", "$days days ago")
 }
 
 private enum class ExportFormat(val mime: String, val ext: String) {
@@ -130,9 +132,9 @@ fun ExportCard() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BackupFormatException) {
-                message = "没法恢复" to (e.message ?: "备份文件有问题")
+                message = tr("没法恢复", "Can't restore") to (e.message ?: tr("备份文件有问题", "The backup file has a problem"))
             } catch (e: Exception) {
-                message = "没法恢复" to "读不了这个文件：${e.message ?: e.javaClass.simpleName}"
+                message = tr("没法恢复", "Can't restore") to tr("读不了这个文件：${e.message ?: e.javaClass.simpleName}", "Can't read this file: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 busy = false
             }
@@ -146,12 +148,12 @@ fun ExportCard() {
                 val r = repo.restore(b, mode, if (keepSafetyCopy) safetyDir else null)
                 after()
                 undoFile = SafetyCopies.latest(safetyDir)
-                message = "已恢复" to restoreSummary(r, mode)
+                message = tr("已恢复", "Restored") to restoreSummary(r, mode)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // 恢复在一个数据库事务里：失败了什么都没改
-                message = "恢复失败" to "现有数据没有改动。原因：${e.message ?: e.javaClass.simpleName}"
+                message = tr("恢复失败", "Restore failed") to tr("现有数据没有改动。原因：${e.message ?: e.javaClass.simpleName}", "Nothing was changed. Reason: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 busy = false
             }
@@ -161,16 +163,16 @@ fun ExportCard() {
     var exportDialog by remember { mutableStateOf(false) }
 
     run {
-        MdGroupTitle("数据")
+        MdGroupTitle(tr("数据", "Data"))
         MdGroup {
-            MdSettingRow("export", "导出", sub = lastExportText(lastExport), trailing = "JSON · CSV") { exportDialog = true }
+            MdSettingRow("export", tr("导出", "Export"), sub = lastExportText(lastExport), trailing = "JSON · CSV") { exportDialog = true }
             MdSettingDivider()
-            MdSettingRow("restore", "恢复", sub = "从 JSON 备份文件恢复", trailing = if (busy) "正在读取…" else null, enabled = !busy) {
+            MdSettingRow("restore", tr("恢复", "Restore"), sub = tr("从 JSON 备份文件恢复", "From a JSON backup file"), trailing = if (busy) tr("正在读取…", "Reading…") else null, enabled = !busy) {
                 openLauncher.launch(arrayOf("*/*"))
             }
             undoFile?.let { f ->
                 MdSettingDivider()
-                MdSettingRow("undo", "撤销上次恢复", sub = "回到 ${formatTime(SafetyCopies.savedAt(f))} 恢复前的数据", enabled = !busy) {
+                MdSettingRow("undo", tr("撤销上次恢复", "Undo last restore"), sub = tr("回到 ${formatTime(SafetyCopies.savedAt(f))} 恢复前的数据", "Back to the data from before the restore at ${formatTime(SafetyCopies.savedAt(f))}"), enabled = !busy) {
                     confirmUndo = true
                 }
             }
@@ -182,21 +184,21 @@ fun ExportCard() {
     if (exportDialog) {
         AlertDialog(
             onDismissRequest = { exportDialog = false },
-            title = { Text("导出") },
+            title = { Text(tr("导出", "Export")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("数据只在本机，卸载或换手机前请导出。都不包含通知原文。", color = V.colors.muted, fontSize = 13.sp)
-                    ExportOption("JSON 完整备份", "账户、分类、交易、汇率都在里面，能在这里恢复") {
+                    Text(tr("数据只在本机，卸载或换手机前请导出。都不包含通知原文。", "Your data is only on this phone; export before uninstalling or switching phones. Exports never contain notification text."), color = V.colors.muted, fontSize = 13.sp)
+                    ExportOption(tr("JSON 完整备份", "JSON full backup"), tr("账户、分类、交易、汇率都在里面，能在这里恢复", "Accounts, categories, transactions and rates; can be restored here")) {
                         exportDialog = false
                         jsonLauncher.launch(Exporter.defaultFileName(ExportFormat.JSON.ext))
                     }
-                    ExportOption("CSV 交易流水", "一行一笔，能用 Excel 打开，不能用来恢复") {
+                    ExportOption(tr("CSV 交易流水", "CSV transaction list"), tr("一行一笔，能用 Excel 打开，不能用来恢复", "One row per entry, opens in Excel; can't be restored")) {
                         exportDialog = false
                         csvLauncher.launch(Exporter.defaultFileName(ExportFormat.CSV.ext))
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { exportDialog = false }) { Text("取消") } },
+            confirmButton = { TextButton(onClick = { exportDialog = false }) { Text(tr("取消", "Cancel")) } },
         )
     }
 
@@ -239,8 +241,8 @@ fun ExportCard() {
         val f = undoFile
         AlertDialog(
             onDismissRequest = { confirmUndo = false },
-            title = { Text("撤销上次恢复？") },
-            text = { Text("现在的数据会换回 ${f?.let { formatTime(SafetyCopies.savedAt(it)) } ?: ""} 替换恢复之前的样子。这之后新记的账会丢失。") },
+            title = { Text(tr("撤销上次恢复？", "Undo last restore?")) },
+            text = { Text(tr("现在的数据会换回 ${f?.let { formatTime(SafetyCopies.savedAt(it)) } ?: ""} 替换恢复之前的样子。这之后新记的账会丢失。", "Your data goes back to how it was before the replace-restore at ${f?.let { formatTime(SafetyCopies.savedAt(it)) } ?: ""}. Anything recorded since then is lost.")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmUndo = false
@@ -248,7 +250,7 @@ fun ExportCard() {
                         val b = try {
                             withContext(Dispatchers.IO) { Backup.parse(f.readText(Charsets.UTF_8)) }
                         } catch (e: Exception) {
-                            message = "没法撤销" to (e.message ?: "恢复前的数据读不出来")
+                            message = tr("没法撤销", "Can't undo") to (e.message ?: tr("恢复前的数据读不出来", "The pre-restore data can't be read"))
                             return@launch
                         }
                         runRestore(b, RestoreMode.REPLACE, keepSafetyCopy = false) {
@@ -256,9 +258,9 @@ fun ExportCard() {
                             SafetyCopies.all(safetyDir).forEach(File::delete)
                         }
                     }
-                }) { Text("撤销", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr("撤销", "Undo"), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmUndo = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmUndo = false }) { Text(tr("取消", "Cancel")) } },
         )
     }
 
@@ -267,7 +269,7 @@ fun ExportCard() {
             onDismissRequest = { message = null },
             title = { Text(title) },
             text = { Text(body) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text("好") } },
+            confirmButton = { TextButton(onClick = { message = null }) { Text(tr("好", "OK")) } },
         )
     }
 }
@@ -279,30 +281,30 @@ private fun RestoreDialog(backup: Backup, currentTxCount: Long, onDismiss: () ->
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("从备份恢复") },
+        title = { Text(tr("从备份恢复", "Restore from backup")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(backupSummary(backup), style = MaterialTheme.typography.bodyMedium)
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ModeRow(mode == RestoreMode.MERGE, "合并", "账户、分类按名字对上；已经有的交易跳过，只补上没有的。现有数据不会少。") {
+                    ModeRow(mode == RestoreMode.MERGE, tr("合并", "Merge"), tr("账户、分类按名字对上；已经有的交易跳过，只补上没有的。现有数据不会少。", "Accounts and categories are matched by name; existing transactions are skipped and only missing ones added. Nothing you have is removed.")) {
                         mode = RestoreMode.MERGE
                     }
-                    ModeRow(mode == RestoreMode.REPLACE, "替换",
-                        "删掉现在的账户、分类、交易和待确认，换成备份里的。" +
-                            if (currentTxCount > 0) "现在有 $currentTxCount 笔交易，替换前会自动留一份，可以撤销。" else "现在还没有交易。") {
+                    ModeRow(mode == RestoreMode.REPLACE, tr("替换", "Replace"),
+                        tr("删掉现在的账户、分类、交易和待确认，换成备份里的。", "Deletes the current accounts, categories, transactions and pending items and uses the backup's instead. ") +
+                            if (currentTxCount > 0) tr("现在有 $currentTxCount 笔交易，替换前会自动留一份，可以撤销。", "You have $currentTxCount transactions; a copy is kept automatically so you can undo.") else tr("现在还没有交易。", "There are no transactions yet.")) {
                         mode = RestoreMode.REPLACE
                     }
                 }
-                Text("通知原文不在备份里；恢复出来的待确认看不到原文。", style = MaterialTheme.typography.bodySmall, color = muted)
+                Text(tr("通知原文不在备份里；恢复出来的待确认看不到原文。", "Notification text isn't in backups; restored pending items have no original text."), style = MaterialTheme.typography.bodySmall, color = muted)
             }
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(mode) }) {
-                Text(if (mode == RestoreMode.REPLACE) "替换并恢复" else "合并恢复",
+                Text(if (mode == RestoreMode.REPLACE) tr("替换并恢复", "Replace and restore") else tr("合并恢复", "Merge and restore"),
                     color = if (mode == RestoreMode.REPLACE && currentTxCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -340,31 +342,31 @@ private fun formatTime(millis: Long): String = timeFmt.withZone(ZoneId.systemDef
 private fun formatDay(millis: Long): String = dayFmt.withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(millis))
 
 internal fun backupSummary(b: Backup): String = buildString {
-    if (b.exportedAt > 0) append("备份于 ").append(formatTime(b.exportedAt)).append('\n')
-    append("${b.accounts.size} 个账户 · ${b.categories.size} 个分类 · ${b.transactions.size} 笔交易")
-    if (b.pending.isNotEmpty()) append(" · ${b.pending.size} 条待确认")
+    if (b.exportedAt > 0) append(tr("备份于 ", "Backed up ")).append(formatTime(b.exportedAt)).append('\n')
+    append(tr("${b.accounts.size} 个账户 · ${b.categories.size} 个分类 · ${b.transactions.size} 笔交易", "${b.accounts.size} accounts · ${b.categories.size} categories · ${b.transactions.size} transactions"))
+    if (b.pending.isNotEmpty()) append(tr(" · ${b.pending.size} 条待确认", " · ${b.pending.size} pending"))
     val first = b.firstOccurredAt
     val last = b.lastOccurredAt
-    if (first != null && last != null) append('\n').append("交易从 ").append(formatDay(first)).append(" 到 ").append(formatDay(last))
-    b.baseCurrency?.let { append('\n').append("主币种 ").append(it) }
+    if (first != null && last != null) append('\n').append(tr("交易从 ", "Transactions from ")).append(formatDay(first)).append(tr(" 到 ", " to ")).append(formatDay(last))
+    b.baseCurrency?.let { append('\n').append(tr("主币种 ", "Main currency ")).append(it) }
 }
 
 internal fun restoreSummary(r: RestoreResult, mode: RestoreMode): String = buildString {
     when (mode) {
-        RestoreMode.REPLACE -> append("恢复了 ${r.addedAccounts} 个账户、${r.addedCategories} 个分类、${r.addedTransactions} 笔交易")
+        RestoreMode.REPLACE -> append(tr("恢复了 ${r.addedAccounts} 个账户、${r.addedCategories} 个分类、${r.addedTransactions} 笔交易", "Restored ${r.addedAccounts} accounts, ${r.addedCategories} categories, ${r.addedTransactions} transactions"))
         RestoreMode.MERGE -> {
-            append("新增 ${r.addedTransactions} 笔交易")
-            if (r.skippedTransactions > 0) append("，跳过已有的 ${r.skippedTransactions} 笔")
-            if (r.addedAccounts > 0 || r.addedCategories > 0) append("；新增 ${r.addedAccounts} 个账户、${r.addedCategories} 个分类")
+            append(tr("新增 ${r.addedTransactions} 笔交易", "Added ${r.addedTransactions} transactions"))
+            if (r.skippedTransactions > 0) append(tr("，跳过已有的 ${r.skippedTransactions} 笔", ", skipped ${r.skippedTransactions} existing"))
+            if (r.addedAccounts > 0 || r.addedCategories > 0) append(tr("；新增 ${r.addedAccounts} 个账户、${r.addedCategories} 个分类", "; added ${r.addedAccounts} accounts, ${r.addedCategories} categories"))
         }
     }
-    if (r.addedPending > 0) append("；${r.addedPending} 条待确认")
-    append("。")
+    if (r.addedPending > 0) append(tr("；${r.addedPending} 条待确认", "; ${r.addedPending} pending"))
+    append(tr("。", "."))
 }
 
 /** 读用户选的备份文件：太大的直接拒绝，免得把内存撑爆 */
 private suspend fun readBackupText(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
-    val input = context.contentResolver.openInputStream(uri) ?: throw BackupFormatException("打不开这个文件")
+    val input = context.contentResolver.openInputStream(uri) ?: throw BackupFormatException(tr("打不开这个文件", "Can't open this file"))
     val bytes = input.use { s ->
         val buf = java.io.ByteArrayOutputStream()
         val chunk = ByteArray(64 * 1024)
@@ -373,7 +375,7 @@ private suspend fun readBackupText(context: Context, uri: Uri): String = withCon
             val n = s.read(chunk)
             if (n < 0) break
             total += n
-            if (total > Backup.MAX_BYTES) throw BackupFormatException("文件太大，不像是 Veksel 的备份")
+            if (total > Backup.MAX_BYTES) throw BackupFormatException(tr("文件太大，不像是 Veksel 的备份", "File too large to be a Veksel backup"))
             buf.write(chunk, 0, n)
         }
         buf.toByteArray()
@@ -393,15 +395,15 @@ private suspend fun writeExport(context: Context, uri: Uri, format: ExportFormat
             ExportFormat.CSV -> exporter.csv()
         }
         withContext(Dispatchers.IO) {
-            val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("打不开文件")
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: error(tr("打不开文件", "Can't open file"))
             out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
         }
-        Toast.makeText(context, "已导出", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, tr("已导出", "Exported"), Toast.LENGTH_SHORT).show()
         true
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Toast.makeText(context, "导出失败：${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, tr("导出失败：${e.message ?: e.javaClass.simpleName}", "Export failed: ${e.message ?: e.javaClass.simpleName}"), Toast.LENGTH_LONG).show()
         false
     }
 }

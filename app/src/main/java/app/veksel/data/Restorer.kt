@@ -1,5 +1,7 @@
 package app.veksel.data
 
+import app.veksel.tr
+
 import androidx.room.withTransaction
 import app.veksel.core.Money
 import org.json.JSONArray
@@ -32,18 +34,18 @@ data class Backup(
         fun parse(text: String): Backup = try {
             parseRoot(JSONObject(text))
         } catch (e: JSONException) {
-            throw BackupFormatException("文件内容不是有效的 JSON：${e.message}")
+            throw BackupFormatException(tr("文件内容不是有效的 JSON：${e.message}", "The file isn't valid JSON: ${e.message}"))
         }
 
         private fun parseRoot(root: JSONObject): Backup {
-            if (root.optString("app") != "Veksel") throw BackupFormatException("这不是 Veksel 导出的备份文件")
+            if (root.optString("app") != "Veksel") throw BackupFormatException(tr("这不是 Veksel 导出的备份文件", "This isn't a Veksel backup file"))
             val version = root.optInt("formatVersion", -1)
-            if (version < 1) throw BackupFormatException("备份文件缺少格式版本号")
+            if (version < 1) throw BackupFormatException(tr("备份文件缺少格式版本号", "The backup file has no format version"))
             if (version > Exporter.FORMAT_VERSION) {
-                throw BackupFormatException("这个备份来自更新版本的 Veksel（格式 $version），请先升级 app 再恢复")
+                throw BackupFormatException(tr("这个备份来自更新版本的 Veksel（格式 $version），请先升级 app 再恢复", "This backup is from a newer Veksel (format $version); please update the app before restoring"))
             }
 
-            val accounts = root.arr("accounts").objects("账户") { o ->
+            val accounts = root.arr("accounts").objects(tr("账户", "account")) { o ->
                 Account(
                     id = o.getLong("id"),
                     name = o.getString("name"),
@@ -54,9 +56,9 @@ data class Backup(
                     sortOrder = o.optInt("sortOrder", 0),
                 )
             }
-            val accountIds = accounts.uniqueIds("账户") { it.id }
+            val accountIds = accounts.uniqueIds(tr("账户", "account")) { it.id }
 
-            val categories = root.arr("categories").objects("分类") { o ->
+            val categories = root.arr("categories").objects(tr("分类", "category")) { o ->
                 Category(
                     id = o.getLong("id"),
                     name = o.getString("name"),
@@ -67,19 +69,19 @@ data class Backup(
                     icon = o.stringOrNull("icon"),
                 )
             }
-            val categoryIds = categories.uniqueIds("分类") { it.id }
+            val categoryIds = categories.uniqueIds(tr("分类", "category")) { it.id }
             categories.forEach { c ->
-                if (c.parentId != null && c.parentId !in categoryIds) throw BackupFormatException("分类「${c.name}」的上级分类不在备份里")
+                if (c.parentId != null && c.parentId !in categoryIds) throw BackupFormatException(tr("分类「${c.name}」的上级分类不在备份里", "The parent of category \"${c.name}\" isn't in the backup"))
             }
 
-            val rates = root.optJSONArray("manualRates").objects("手填汇率") { o ->
+            val rates = root.optJSONArray("manualRates").objects(tr("手填汇率", "manual rate")) { o ->
                 ExchangeRate(
                     date = o.getString("date"), base = o.currency("base"), quote = o.currency("quote"),
                     rate = o.getString("rate"), isManual = true,
                 )
             }
 
-            val transactions = root.arr("transactions").objects("交易") { o ->
+            val transactions = root.arr("transactions").objects(tr("交易", "transaction")) { o ->
                 val t = TransactionEntity(
                     id = o.getLong("id"),
                     kind = o.enumOf<TxKind>("kind"),
@@ -104,12 +106,12 @@ data class Backup(
                     offsetMinor = o.longOrNull("offsetMinor"),
                     accountAmountMinor = o.longOrNull("accountAmountMinor")?.takeIf { it > 0 },
                 )
-                if ((t.amountMinor < 0 && t.kind != TxKind.ADJUST) || (t.toAmountMinor ?: 0) < 0) throw BackupFormatException("有一笔交易金额是负数")
-                if (t.accountId !in accountIds) throw BackupFormatException("有交易记在一个备份里没有的账户上")
-                if (t.toAccountId != null && t.toAccountId !in accountIds) throw BackupFormatException("有转账的转入账户不在备份里")
+                if ((t.amountMinor < 0 && t.kind != TxKind.ADJUST) || (t.toAmountMinor ?: 0) < 0) throw BackupFormatException(tr("有一笔交易金额是负数", "A transaction has a negative amount"))
+                if (t.accountId !in accountIds) throw BackupFormatException(tr("有交易记在一个备份里没有的账户上", "A transaction belongs to an account that isn't in the backup"))
+                if (t.toAccountId != null && t.toAccountId !in accountIds) throw BackupFormatException(tr("有转账的转入账户不在备份里", "A transfer's destination account isn't in the backup"))
                 t
             }
-            transactions.uniqueIds("交易") { it.id }
+            transactions.uniqueIds(tr("交易", "transaction")) { it.id }
             // 冲减对象不在备份里、不是支出、或者金额不对：只去掉这层关系，这笔收入照样恢复
             val expenseIds = transactions.filter { it.kind == TxKind.EXPENSE }.mapTo(HashSet()) { it.id }
             val checkedTransactions = transactions.map { t ->
@@ -117,7 +119,7 @@ data class Backup(
                 if (ok || t.offsetOfId == null && t.offsetMinor == null) t else t.copy(offsetOfId = null, offsetMinor = null)
             }
 
-            val memories = root.optJSONArray("merchantMemories").objects("商户记忆") { o ->
+            val memories = root.optJSONArray("merchantMemories").objects(tr("商户记忆", "merchant memory")) { o ->
                 MerchantMemory(
                     merchantKey = o.getString("merchantKey"),
                     sourceId = o.optString("sourceId", ""),
@@ -127,14 +129,14 @@ data class Backup(
                     updatedAt = o.optLong("updatedAt", 0),
                 )
             }
-            val cards = root.optJSONArray("cardAccounts").objects("卡片记忆") { o ->
+            val cards = root.optJSONArray("cardAccounts").objects(tr("卡片记忆", "card memory")) { o ->
                 CardAccount(
                     sourceId = o.getString("sourceId"), card = o.getString("card"),
                     accountId = o.getLong("accountId"), updatedAt = o.optLong("updatedAt", 0),
                 )
             }.filter { it.accountId in accountIds }
 
-            val pending = root.optJSONArray("pending").objects("待确认") { o ->
+            val pending = root.optJSONArray("pending").objects(tr("待确认", "pending item")) { o ->
                 PendingTransaction(
                     rawCaptureId = 0, // 恢复时换成占位的通知记录
                     sourceId = o.getString("sourceId"),
@@ -156,7 +158,7 @@ data class Backup(
         }
 
         private fun JSONObject.arr(key: String): JSONArray =
-            optJSONArray(key) ?: throw BackupFormatException("备份文件缺少 $key")
+            optJSONArray(key) ?: throw BackupFormatException(tr("备份文件缺少 $key", "The backup file is missing $key"))
 
         private inline fun <T> JSONArray?.objects(what: String, f: (JSONObject) -> T): List<T> {
             if (this == null) return emptyList()
@@ -164,16 +166,16 @@ data class Backup(
                 try {
                     f(getJSONObject(i))
                 } catch (e: JSONException) {
-                    throw BackupFormatException("第 ${i + 1} 条$what 有问题：${e.message}")
+                    throw BackupFormatException(tr("第 ${i + 1} 条$what 有问题：${e.message}", "$what #${i + 1} has a problem: ${e.message}"))
                 } catch (e: IllegalArgumentException) {
-                    throw BackupFormatException("第 ${i + 1} 条$what 有问题：${e.message}")
+                    throw BackupFormatException(tr("第 ${i + 1} 条$what 有问题：${e.message}", "$what #${i + 1} has a problem: ${e.message}"))
                 }
             }
         }
 
         private inline fun <T> List<T>.uniqueIds(what: String, id: (T) -> Long): Set<Long> {
             val ids = HashSet<Long>()
-            forEach { if (!ids.add(id(it))) throw BackupFormatException("备份里有重复的$what 编号 ${id(it)}") }
+            forEach { if (!ids.add(id(it))) throw BackupFormatException(tr("备份里有重复的$what 编号 ${id(it)}", "The backup has a duplicate $what id ${id(it)}")) }
             return ids
         }
 
@@ -183,13 +185,13 @@ data class Backup(
 
         private fun JSONObject.currency(key: String): String {
             val c = getString(key).trim().uppercase()
-            if (!Money.isKnownCurrency(c)) throw IllegalArgumentException("不认识的币种 $c")
+            if (!Money.isKnownCurrency(c)) throw IllegalArgumentException(tr("不认识的币种 $c", "Unknown currency $c"))
             return c
         }
 
         private inline fun <reified E : Enum<E>> JSONObject.enumOf(key: String): E {
             val v = getString(key)
-            return enumValues<E>().firstOrNull { it.name == v } ?: throw IllegalArgumentException("不认识的类型 $v")
+            return enumValues<E>().firstOrNull { it.name == v } ?: throw IllegalArgumentException(tr("不认识的类型 $v", "Unknown type $v"))
         }
     }
 }

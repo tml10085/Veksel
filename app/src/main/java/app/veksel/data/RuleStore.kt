@@ -12,7 +12,7 @@ class RuleStore(val sources: List<SourceRules>, val errors: List<LoadError> = em
 
     val engine: RuleEngine = RuleEngine(sources)
 
-    fun sourceName(id: String?): String = sources.firstOrNull { it.id == id }?.name ?: id ?: "手动"
+    fun sourceName(id: String?): String = app.veksel.sourceLabel(sources.firstOrNull { it.id == id }?.name ?: id ?: "手动")
 
     companion object {
         private const val DIR = "rules"

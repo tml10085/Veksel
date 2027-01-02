@@ -80,7 +80,7 @@ class Exporter(
         fun categoryPath(id: Long?): String {
             val c = id?.let { categories[it] } ?: return ""
             val parent = c.parentId?.let { categories[it] }
-            return if (parent != null) "${parent.name}/${c.name}" else c.name
+            return if (parent != null) "${app.veksel.catName(parent.name)}/${app.veksel.catName(c.name)}" else app.veksel.catName(c.name)
         }
         val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone)
         val sb = StringBuilder("\uFEFF")
@@ -103,7 +103,7 @@ class Exporter(
                 ORIGIN_LABELS[t.origin] ?: t.origin.name,
                 // 冲减：表格里自己算收支时，这几笔收入要从对应的支出里扣，不能当收入
                 t.offsetOfId?.let { byId[it] }?.let { e ->
-                    "冲减 " + dateFmt.format(Instant.ofEpochMilli(e.occurredAt)) + " " + (e.merchant ?: categoryPath(e.categoryId)).trim() +
+                    app.veksel.tr("冲减 ", "Offsets ") + dateFmt.format(Instant.ofEpochMilli(e.occurredAt)) + " " + (e.merchant ?: categoryPath(e.categoryId)).trim() +
                         " " + plain(t.offsetMinor ?: t.amountMinor, e.currency) + " " + e.currency
                 }.orEmpty(),
                 // 外币消费 / 收入：账户实际扣了（入账）多少，按账户币种
@@ -128,10 +128,19 @@ class Exporter(
          */
         const val FORMAT_VERSION = 6
 
-        val CSV_HEADER = listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源", "冲减", "账户实际扣款/入账")
+        /** CSV 表头和类型、来源的文字跟着界面语言走（JSON 备份不受影响） */
+        val CSV_HEADER: List<String> get() = if (app.veksel.Lang.english) listOf(
+            "Date", "Type", "Amount", "Currency", "Account", "To account", "Amount received", "Category", "Merchant", "Note",
+            "Origin", "Offsets", "Account amount",
+        ) else listOf("日期", "类型", "金额", "币种", "账户", "转入账户", "转入金额", "分类", "商户", "备注", "来源", "冲减", "账户实际扣款/入账")
 
-        private val KIND_LABELS = mapOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入", TxKind.TRANSFER to "转账", TxKind.ADJUST to "余额调整")
-        private val ORIGIN_LABELS = mapOf(
+        private val KIND_LABELS: Map<TxKind, String> get() = if (app.veksel.Lang.english)
+            mapOf(TxKind.EXPENSE to "Expense", TxKind.INCOME to "Income", TxKind.TRANSFER to "Transfer", TxKind.ADJUST to "Balance adjustment")
+        else mapOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入", TxKind.TRANSFER to "转账", TxKind.ADJUST to "余额调整")
+        private val ORIGIN_LABELS: Map<TxOrigin, String> get() = if (app.veksel.Lang.english) mapOf(
+            TxOrigin.MANUAL to "Manual", TxOrigin.NOTIFICATION to "Notification", TxOrigin.QUICK_PANEL to "Quick record",
+            TxOrigin.SCREENSHOT_OCR to "Screenshot", TxOrigin.IMPORT to "Imported", TxOrigin.RECURRING to "Recurring",
+        ) else mapOf(
             TxOrigin.MANUAL to "手动", TxOrigin.NOTIFICATION to "通知", TxOrigin.QUICK_PANEL to "速记",
             TxOrigin.SCREENSHOT_OCR to "截图", TxOrigin.IMPORT to "导入", TxOrigin.RECURRING to "周期",
         )

@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,25 +54,25 @@ internal fun AutoBackupRow() {
     val status by settings.backupStatus.collectAsState()
     var open by remember { mutableStateOf(false) }
     val trailing = when {
-        folder == null || interval == BackupInterval.OFF -> "没开"
-        else -> (if (interval == BackupInterval.DAILY) "每天" else "每周") +
+        folder == null || interval == BackupInterval.OFF -> tr("没开", "Off")
+        else -> (if (interval == BackupInterval.DAILY) tr("每天", "Daily") else tr("每周", "Weekly")) +
             if (status.lastAt > 0) " · " + DateTimeFormatter.ofPattern("MM-dd").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(status.lastAt)) else ""
     }
     MdSettingRow(
-        "cloud", "自动备份",
-        sub = if (status.error != null) "上次备份失败，点开看原因" else null,
+        "cloud", tr("自动备份", "Auto backup"),
+        sub = if (status.error != null) tr("上次备份失败，点开看原因", "Last backup failed; tap for details") else null,
         trailing = trailing, ok = if (status.error != null) false else null,
     ) { open = true }
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
-            title = { Text("自动备份") },
+            title = { Text(tr("自动备份", "Auto backup")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AutoBackupSection(header = false)
                 }
             },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("完成") } },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(tr("完成", "Done")) } },
         )
     }
 }
@@ -117,24 +119,24 @@ fun AutoBackupSection(header: Boolean = true) {
 
     if (header) {
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
-        Text("自动备份", style = MaterialTheme.typography.titleSmall)
+        Text(tr("自动备份", "Auto backup"), style = MaterialTheme.typography.titleSmall)
     }
     Text(
-        "定期把完整备份写到你选的文件夹，保留最近 ${AutoBackup.KEEP} 份。选云盘 app（Google Drive、OneDrive、坚果云等）提供的文件夹，就由它们上传到云端；Veksel 自己不联网。",
+        tr("定期把完整备份写到你选的文件夹，保留最近 ${AutoBackup.KEEP} 份。选云盘 app（Google Drive、OneDrive、坚果云等）提供的文件夹，就由它们上传到云端；Veksel 自己不联网。", "Regularly writes a full backup to a folder you choose, keeping the latest ${AutoBackup.KEEP}. Pick a folder provided by a cloud app (Google Drive, OneDrive, …) and it uploads them; Veksel itself doesn't go online for this."),
         style = MaterialTheme.typography.bodySmall, color = muted,
     )
 
     if (folder == null) {
         TextButton(onClick = { pickFolder.launch(null) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-            Text("选择备份文件夹")
+            Text(tr("选择备份文件夹", "Choose backup folder"))
         }
         return
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("文件夹：$folderName", style = MaterialTheme.typography.bodyMedium)
+        Text(tr("文件夹：$folderName", "Folder: $folderName"), style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(BackupInterval.OFF to "关", BackupInterval.DAILY to "每天", BackupInterval.WEEKLY to "每周").forEach { (v, label) ->
+            listOf(BackupInterval.OFF to tr("关", "Off"), BackupInterval.DAILY to tr("每天", "Daily"), BackupInterval.WEEKLY to tr("每周", "Weekly")).forEach { (v, label) ->
                 FilterChip(
                     selected = interval == v,
                     onClick = {
@@ -146,24 +148,24 @@ fun AutoBackupSection(header: Boolean = true) {
             }
         }
         Text(
-            if (hasPassword) "加密：已设密码。恢复时要输入这个密码，忘了就打不开。" else "加密：没设密码，备份是明文 JSON。放在云盘里建议设一个。",
+            if (hasPassword) tr("加密：已设密码。恢复时要输入这个密码，忘了就打不开。", "Encryption: password set. You'll need it to restore; without it the backup can't be opened.") else tr("加密：没设密码，备份是明文 JSON。放在云盘里建议设一个。", "Encryption: no password, backups are plain JSON. Setting one is recommended for cloud folders."),
             style = MaterialTheme.typography.bodySmall, color = muted,
         )
         Text(
             when {
-                running -> "正在备份…"
-                status.lastAt > 0 -> "上次自动备份：" + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                running -> tr("正在备份…", "Backing up…")
+                status.lastAt > 0 -> tr("上次自动备份：", "Last auto backup: ") + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
                     .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(status.lastAt))
-                else -> "还没自动备份过"
+                else -> tr("还没自动备份过", "No auto backup yet")
             },
             style = MaterialTheme.typography.bodySmall, color = muted,
         )
         status.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(enabled = !running, onClick = { backupNow() }) { Text("立即备份") }
-            TextButton(onClick = { pickFolder.launch(null) }) { Text("换文件夹") }
-            TextButton(onClick = { editPassword = true }) { Text(if (hasPassword) "改密码" else "设密码") }
-            if (hasPassword) TextButton(onClick = { confirmClearPassword = true }) { Text("不加密") }
+            TextButton(enabled = !running, onClick = { backupNow() }) { Text(tr("立即备份", "Back up now")) }
+            TextButton(onClick = { pickFolder.launch(null) }) { Text(tr("换文件夹", "Change folder")) }
+            TextButton(onClick = { editPassword = true }) { Text(if (hasPassword) tr("改密码", "Change password") else tr("设密码", "Set password")) }
+            if (hasPassword) TextButton(onClick = { confirmClearPassword = true }) { Text(tr("不加密", "No encryption")) }
         }
     }
 
@@ -183,16 +185,16 @@ fun AutoBackupSection(header: Boolean = true) {
     if (confirmClearPassword) {
         AlertDialog(
             onDismissRequest = { confirmClearPassword = false },
-            title = { Text("以后不加密？") },
-            text = { Text("之后的自动备份是明文 JSON。已经写好的加密备份不变，恢复时仍要原来的密码。") },
+            title = { Text(tr("以后不加密？", "Stop encrypting?")) },
+            text = { Text(tr("之后的自动备份是明文 JSON。已经写好的加密备份不变，恢复时仍要原来的密码。", "Future auto backups will be plain JSON. Existing encrypted backups stay as they are and still need the old password.")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearPassword = false
                     app.vault.clear()
                     hasPassword = false
-                }) { Text("不加密") }
+                }) { Text(tr("不加密", "No encryption")) }
             },
-            dismissButton = { TextButton(onClick = { confirmClearPassword = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmClearPassword = false }) { Text(tr("取消", "Cancel")) } },
         )
     }
 }
@@ -205,20 +207,20 @@ private fun SetPasswordDialog(onDismiss: () -> Unit, onSave: (CharArray) -> Unit
     val same = pw == again
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("备份密码") },
+        title = { Text(tr("备份密码", "Backup password")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("自动备份会用这个密码加密。忘了密码备份就打不开，Veksel 也找不回，请记在密码管理器里。",
+                Text(tr("自动备份会用这个密码加密。忘了密码备份就打不开，Veksel 也找不回，请记在密码管理器里。", "Auto backups are encrypted with this password. If you forget it the backups can't be opened and Veksel can't recover it, so keep it in a password manager."),
                     style = MaterialTheme.typography.bodySmall)
-                PasswordField(pw, { pw = it }, "密码（至少 ${BackupCrypto.MIN_PASSWORD} 位）")
-                PasswordField(again, { again = it }, "再输一次",
-                    error = if (again.isNotEmpty() && !same) "两次不一样" else null)
+                PasswordField(pw, { pw = it }, tr("密码（至少 ${BackupCrypto.MIN_PASSWORD} 位）", "Password (at least ${BackupCrypto.MIN_PASSWORD} characters)"))
+                PasswordField(again, { again = it }, tr("再输一次", "Repeat"),
+                    error = if (again.isNotEmpty() && !same) tr("两次不一样", "Doesn't match") else null)
             }
         },
         confirmButton = {
-            TextButton(enabled = longEnough && same, onClick = { onSave(pw.toCharArray()) }) { Text("保存") }
+            TextButton(enabled = longEnough && same, onClick = { onSave(pw.toCharArray()) }) { Text(tr("保存", "Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -228,15 +230,15 @@ internal fun EnterPasswordDialog(error: String?, onDismiss: () -> Unit, onSubmit
     var pw by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("加密备份") },
+        title = { Text(tr("加密备份", "Encrypted backup")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("这个备份设了密码，输入备份时用的密码。", style = MaterialTheme.typography.bodySmall)
-                PasswordField(pw, { pw = it }, "密码", error = error)
+                Text(tr("这个备份设了密码，输入备份时用的密码。", "This backup is password-protected; enter the password used when it was made."), style = MaterialTheme.typography.bodySmall)
+                PasswordField(pw, { pw = it }, tr("密码", "Password"), error = error)
             }
         },
-        confirmButton = { TextButton(enabled = pw.isNotEmpty(), onClick = { onSubmit(pw.toCharArray()) }) { Text("解开") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = { TextButton(enabled = pw.isNotEmpty(), onClick = { onSubmit(pw.toCharArray()) }) { Text(tr("解开", "Unlock")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 

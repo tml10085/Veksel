@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -135,9 +137,9 @@ fun HomeScreen(nav: NavState) {
 
         VFloatingNavBar(
             items = listOf(
-                NavItem("账单", VIcons.Bills, dot = pendingCount > 0),
-                NavItem("账户", VIcons.Accounts),
-                NavItem("我的", VIcons.Me, dot = update.found != null),
+                NavItem(tr("账单", "Bills"), VIcons.Bills, dot = pendingCount > 0),
+                NavItem(tr("账户", "Accounts"), VIcons.Accounts),
+                NavItem(tr("我的", "Me"), VIcons.Me, dot = update.found != null),
             ),
             selected = tab,
             onSelect = { nav.tab.intValue = it },
@@ -157,7 +159,7 @@ fun HomeScreen(nav: NavState) {
             containerColor = c.bg,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         ) {
-            Text("待确认", Modifier.padding(start = 20.dp, bottom = 4.dp), fontSize = 18.sp,
+            Text(tr("待确认", "To confirm"), Modifier.padding(start = 20.dp, bottom = 4.dp), fontSize = 18.sp,
                 fontWeight = FontWeight.Bold, color = c.text)
             PendingTab(
                 Modifier.fillMaxWidth(),
@@ -189,7 +191,7 @@ private fun RecordButton(modifier: Modifier, onClick: () -> Unit) {
                 .clip(CircleShape).background(c.primary).clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(VIcons.Plus, "记一笔", Modifier.size(26.dp), tint = c.onPrimary)
+            Icon(VIcons.Plus, tr("记一笔", "Record"), Modifier.size(26.dp), tint = c.onPrimary)
         }
     } else {
         val shape = RoundedCornerShape(18.dp)
@@ -203,7 +205,7 @@ private fun RecordButton(modifier: Modifier, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(VIcons.Plus, null, Modifier.size(18.dp), tint = c.onPrimary)
-            Text("记一笔", Modifier.padding(start = 6.dp), color = c.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(tr("记一笔", "Record"), Modifier.padding(start = 6.dp), color = c.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

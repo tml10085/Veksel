@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.util.Log
@@ -227,33 +229,33 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
     }
 
     val title = when {
-        txId > 0 -> "修改"
-        pendingId > 0 -> "确认这笔交易"
-        else -> "记一笔"
+        txId > 0 -> tr("修改", "Edit")
+        pendingId > 0 -> tr("确认这笔交易", "Confirm transaction")
+        else -> tr("记一笔", "Record")
     }
 
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(title) },
-            navigationIcon = { IconButton(onClick = onDone) { Icon(VIcons.ChevronLeft, "返回", Modifier.size(22.dp)) } },
+            navigationIcon = { IconButton(onClick = onDone) { Icon(VIcons.ChevronLeft, tr("返回", "Back"), Modifier.size(22.dp)) } },
             actions = {
-                if (existing != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "删除") }
+                if (existing != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, tr("删除", "Delete")) }
             },
         )
     }) { padding ->
         if (missing) {
-            Text("找不到这条记录（可能已经删除）", Modifier.padding(padding).padding(24.dp))
+            Text(tr("找不到这条记录（可能已经删除）", "Entry not found (it may have been deleted)"), Modifier.padding(padding).padding(24.dp))
             return@Scaffold
         }
         // 余额调整不能当普通交易改：只看、可以删
         val adj = existing
         if (adj != null && adj.kind == TxKind.ADJUST) {
             Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("余额调整", style = MaterialTheme.typography.titleMedium)
+                Text(tr("余额调整", "Balance adjustment"), style = MaterialTheme.typography.titleMedium)
                 Text(Fmt.signed(adj.kind, adj.amountMinor, adj.currency), style = MaterialTheme.typography.headlineSmall)
                 Text(Fmt.full(adj.occurredAt) + " · " + (allAccounts.firstOrNull { it.id == adj.accountId }?.name ?: ""),
                     style = MaterialTheme.typography.bodyMedium)
-                Text("校准账户余额时自动记的差额，不算支出也不算收入。不对的话删掉，再到账户里重新校准。",
+                Text(tr("校准账户余额时自动记的差额，不算支出也不算收入。不对的话删掉，再到账户里重新校准。", "The difference recorded when the account balance was adjusted; it's neither spending nor income. If it's wrong, delete it and adjust the account again."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             return@Scaffold
@@ -264,11 +266,11 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (p != null && p.status.name != "PENDING") {
-                Text(if (p.status.name == "CONFIRMED") "这笔已经入账了" else "这笔已经忽略了",
+                Text(if (p.status.name == "CONFIRMED") tr("这笔已经入账了", "Already recorded") else tr("这笔已经忽略了", "Already ignored"),
                     color = MaterialTheme.colorScheme.error)
             }
             if (p != null && (p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null)) {
-                Text("⚠ 可能和另一笔重复：同金额、同币种、时间相差 ${repo.settings.duplicateWindowMinutes} 分钟以内。确认不是同一笔再记。",
+                Text(tr("⚠ 可能和另一笔重复：同金额、同币种、时间相差 ${repo.settings.duplicateWindowMinutes} 分钟以内。确认不是同一笔再记。", "⚠ Possible duplicate: same amount and currency within ${repo.settings.duplicateWindowMinutes} minutes. Make sure it's not the same payment before recording."),
                     color = MaterialTheme.colorScheme.error)
             }
             raw?.let { RawPreview(it, repo.rules.sourceName(p?.sourceId ?: existing?.sourceId)) }
@@ -277,12 +279,12 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                 FilterChip(
                     selected = kind == TxKind.EXPENSE,
                     onClick = { kind = TxKind.EXPENSE; categoryId = 0; userPickedCategory = false },
-                    label = { Text("支出") },
+                    label = { Text(tr("支出", "Expense")) },
                 )
                 FilterChip(
                     selected = kind == TxKind.INCOME,
                     onClick = { kind = TxKind.INCOME; categoryId = 0; userPickedCategory = false },
-                    label = { Text("收入") },
+                    label = { Text(tr("收入", "Income")) },
                 )
                 FilterChip(
                     selected = kind == TxKind.TRANSFER,
@@ -294,14 +296,14 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                             toAccountId = accounts.firstOrNull { it.id != accountId }?.id ?: 0L
                         }
                     },
-                    label = { Text("转账 / 还款") },
+                    label = { Text(tr("转账 / 还款", "Transfer / repayment")) },
                 )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = amountText, onValueChange = { amountText = it; error = null },
-                    label = { Text(if (kind == TxKind.TRANSFER) "转出金额（支持加减，如 50-5）" else "金额（支持加减，如 50-5）") },
+                    label = { Text(if (kind == TxKind.TRANSFER) tr("转出金额（支持加减，如 50-5）", "Amount sent (sums allowed, e.g. 50-5)") else tr("金额（支持加减，如 50-5）", "Amount (sums allowed, e.g. 50-5)")) },
                     singleLine = true, modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 )
@@ -309,7 +311,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                     value = currency,
                     onValueChange = { if (kind != TxKind.TRANSFER) { currency = it.uppercase().take(3); error = null } },
                     readOnly = kind == TxKind.TRANSFER,
-                    label = { Text("币种") }, singleLine = true, modifier = Modifier.weight(0.55f),
+                    label = { Text(tr("币种", "Currency")) }, singleLine = true, modifier = Modifier.weight(0.55f),
                 )
             }
 
@@ -331,7 +333,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
             }
 
             AccountPicker(
-                labelPrefix = if (kind == TxKind.TRANSFER) "转出账户" else "账户",
+                labelPrefix = if (kind == TxKind.TRANSFER) tr("转出账户", "From account") else tr("账户", "Account"),
                 accounts = accounts,
                 selected = accountId,
             ) { a ->
@@ -347,8 +349,8 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                 OutlinedTextField(
                     value = accountAmountText,
                     onValueChange = { accountAmountText = it; error = null },
-                    label = { Text(if (kind == TxKind.EXPENSE) "账户实际扣款（$accCur，可不填）" else "账户实际入账（$accCur，可不填）") },
-                    supportingText = { Text("账单或 app 里看到的 $accCur 金额。填了才算进账户余额，也能算出这笔的换汇成本") },
+                    label = { Text(if (kind == TxKind.EXPENSE) tr("账户实际扣款（$accCur，可不填）", "Amount charged to account ($accCur, optional)") else tr("账户实际入账（$accCur，可不填）", "Amount credited to account ($accCur, optional)")) },
+                    supportingText = { Text(tr("账单或 app 里看到的 $accCur 金额。填了才算进账户余额，也能算出这笔的换汇成本", "The $accCur amount on your statement or in the app. Needed for the account balance and to work out the FX cost")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
@@ -357,7 +359,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
 
             if (kind == TxKind.TRANSFER) {
                 AccountPicker(
-                    labelPrefix = "转入账户",
+                    labelPrefix = tr("转入账户", "To account"),
                     accounts = accounts.filter { it.id != accountId },
                     selected = toAccountId,
                 ) { a ->
@@ -365,7 +367,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                 }
                 // 转入账户不能和转出账户相同：同一个账户里挪钱（例如余额宝转到余额）余额不变，不用记
                 Text(
-                    "转给自己同一个账户（例如余额宝转到支付宝余额）余额不变，不用记（待确认的点「忽略」，已经记了的删掉）；想把余额宝分开记，先在账户页加一个「余额宝」账户。转给别人的钱请选「支出」。",
+                    tr("转给自己同一个账户（例如余额宝转到支付宝余额）余额不变，不用记（待确认的点「忽略」，已经记了的删掉）；想把余额宝分开记，先在账户页加一个「余额宝」账户。转给别人的钱请选「支出」。", "Moving money within the same account doesn't change its balance, so there's nothing to record (ignore it if pending, delete it if recorded). To track a sub-account separately, add it as its own account first. Money sent to someone else is an Expense."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -373,7 +375,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                     OutlinedTextField(
                         value = toAmountText,
                         onValueChange = { toAmountText = it; error = null },
-                        label = { Text("转入到账金额（${toAccount.currency}）") },
+                        label = { Text(tr("转入到账金额（${toAccount.currency}）", "Amount received (${toAccount.currency})")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
@@ -406,11 +408,11 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
             OutlinedTextField(
                 merchant,
                 { merchant = it },
-                label = { Text(if (kind == TxKind.TRANSFER) "标题 / 用途（可选，如还花呗）" else "商户") },
+                label = { Text(if (kind == TxKind.TRANSFER) tr("标题 / 用途（可选，如还花呗）", "Title / purpose (optional, e.g. card repayment)") else tr("商户", "Merchant")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(note, { note = it }, label = { Text("备注") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(note, { note = it }, label = { Text(tr("备注", "Note")) }, modifier = Modifier.fillMaxWidth())
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
@@ -435,7 +437,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                 if (p != null && p.status.name == "PENDING") {
                     OutlinedButton(onClick = {
                         scope.launch { repo.dismiss(p.id); app.notifier.cancel(p.id); onDone() }
-                    }, modifier = Modifier.weight(1f)) { Text("忽略") }
+                    }, modifier = Modifier.weight(1f)) { Text(tr("忽略", "Ignore")) }
                 }
                 Button(
                     enabled = loaded && !saving && (p == null || p.status.name == "PENDING"),
@@ -464,16 +466,16 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                         val foreign = isForeignFlow && fromAccount != null && !fromAccount.currency.equals(cur, ignoreCase = true)
                         val accountAmountMinor: Long? = if (foreign) minorOf(accountAmountText, fromAccount!!.currency) else null
                         error = when {
-                            !Money.isKnownCurrency(cur) -> "币种代码不对（例如 DKK、CNY）"
+                            !Money.isKnownCurrency(cur) -> tr("币种代码不对（例如 DKK、CNY）", "Unknown currency code (e.g. DKK, CNY)")
                             foreign && accountAmountText.isNotBlank() && accountAmountMinor == null ->
-                                "账户实际${if (kind == TxKind.EXPENSE) "扣款" else "入账"}的格式不对（${fromAccount?.currency}）"
-                            amount == null -> "金额格式不对"
-                            amount <= BigDecimal.ZERO -> "金额必须大于 0"
-                            minor == null -> "$cur 最多 ${Money.fractionDigits(cur)} 位小数"
-                            accounts.none { it.id == accountId } -> "请选择账户"
-                            kind == TxKind.TRANSFER && (toAccount == null || toAccount.id == accountId) -> "请选择不同的转入账户"
-                            isCrossCurrencyTransfer && targetMinor == null -> "请填写正确的跨币种转入金额（${toAccount?.currency}）"
-                            offsetCross && offsetMinor == null -> "请填冲减多少（${offsetTarget?.currency}）"
+                                tr("账户实际${if (kind == TxKind.EXPENSE) "扣款" else "入账"}的格式不对（${fromAccount?.currency}）", "The amount ${if (kind == TxKind.EXPENSE) "charged" else "credited"} isn't valid (${fromAccount?.currency})")
+                            amount == null -> tr("金额格式不对", "Not a valid amount")
+                            amount <= BigDecimal.ZERO -> tr("金额必须大于 0", "Amount must be above 0")
+                            minor == null -> tr("$cur 最多 ${Money.fractionDigits(cur)} 位小数", "$cur allows at most ${Money.fractionDigits(cur)} decimals")
+                            accounts.none { it.id == accountId } -> tr("请选择账户", "Please pick an account")
+                            kind == TxKind.TRANSFER && (toAccount == null || toAccount.id == accountId) -> tr("请选择不同的转入账户", "Please pick a different destination account")
+                            isCrossCurrencyTransfer && targetMinor == null -> tr("请填写正确的跨币种转入金额（${toAccount?.currency}）", "Please enter a valid amount received (${toAccount?.currency})")
+                            offsetCross && offsetMinor == null -> tr("请填冲减多少（${offsetTarget?.currency}）", "Please enter how much it offsets (${offsetTarget?.currency})")
                             else -> null
                         }
                         if (error != null || minor == null) return@Button
@@ -505,14 +507,14 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
                             } catch (e: Exception) {
                                 // 没保存成功：留在这一页，显示原因，可以改了再保存
                                 Log.e("TransactionEdit", "保存失败", e)
-                                error = "没保存成功：${e.message ?: e.javaClass.simpleName}"
+                                error = tr("没保存成功：${e.message ?: e.javaClass.simpleName}", "Couldn't save: ${e.message ?: e.javaClass.simpleName}")
                                 saving = false
                                 return@launch
                             }
                             onDone()
                         }
                     },
-                ) { Text(if (p != null) "记一笔" else "保存") }
+                ) { Text(if (p != null) tr("记一笔", "Record") else tr("保存", "Save")) }
             }
         }
     }
@@ -545,14 +547,14 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(if (offsets.isNotEmpty()) "删除这笔支出？冲减它的 ${offsets.size} 笔收入会变回普通收入" else "删除这笔交易？") },
+            title = { Text(if (offsets.isNotEmpty()) tr("删除这笔支出？冲减它的 ${offsets.size} 笔收入会变回普通收入", "Delete this expense? The ${offsets.size} income entries offsetting it become normal income") else tr("删除这笔交易？", "Delete this transaction?")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     scope.launch { repo.deleteTransaction(txId); onDone() }
-                }) { Text("删除") }
+                }) { Text(tr("删除", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("取消", "Cancel")) } },
         )
     }
 }
@@ -561,7 +563,7 @@ fun TransactionEditScreen(txId: Long, pendingId: Long, openOffset: Boolean = fal
 private fun RawPreview(raw: RawCapture, sourceName: String) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("$sourceName 的通知 · ${Fmt.full(raw.postedAt)}", style = MaterialTheme.typography.labelMedium)
+            Text(tr("$sourceName 的通知 · ${Fmt.full(raw.postedAt)}", "$sourceName notification · ${Fmt.full(raw.postedAt)}"), style = MaterialTheme.typography.labelMedium)
             raw.title?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             (raw.bigText ?: raw.text)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
@@ -574,11 +576,11 @@ private fun AccountPicker(labelPrefix: String, accounts: List<Account>, selected
     val current = accounts.firstOrNull { it.id == selected }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(current?.let { "$labelPrefix：${it.name}（${it.currency}）" } ?: "选择$labelPrefix")
+            Text(current?.let { tr("$labelPrefix：${it.name}（${it.currency}）", "$labelPrefix: ${it.name} (${it.currency})") } ?: tr("选择$labelPrefix", "Choose $labelPrefix"))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             accounts.forEach { a ->
-                DropdownMenuItem(text = { Text("${a.name}（${a.currency}）") }, onClick = { open = false; onPick(a) })
+                DropdownMenuItem(text = { Text(tr("${a.name}（${a.currency}）", "${a.name} (${a.currency})")) }, onClick = { open = false; onPick(a) })
             }
         }
     }
@@ -588,7 +590,7 @@ private fun AccountPicker(labelPrefix: String, accounts: List<Account>, selected
 fun CategoryPicker(categories: List<Category>, selected: Long, onPick: (Long) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val byId = categories.associateBy { it.id }
-    fun label(c: Category): String = c.parentId?.let { byId[it] }?.let { "${it.name} / ${c.name}" } ?: c.name
+    fun label(c: Category): String = c.parentId?.let { byId[it] }?.let { "${app.veksel.catName(it.name)} / ${app.veksel.catName(c.name)}" } ?: app.veksel.catName(c.name)
     val current = byId[selected]
     // 一级分类后面紧跟它的二级分类
     val ordered = categories.filter { it.parentId == null }.flatMap { parent ->
@@ -596,13 +598,13 @@ fun CategoryPicker(categories: List<Category>, selected: Long, onPick: (Long) ->
     }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(current?.let { "分类：${label(it)}" } ?: "选择分类（可不选）")
+            Text(current?.let { tr("分类：${label(it)}", "Category: ${label(it)}") } ?: tr("选择分类（可不选）", "Choose category (optional)"))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("不分类") }, onClick = { open = false; onPick(0) })
+            DropdownMenuItem(text = { Text(tr("不分类", "No category")) }, onClick = { open = false; onPick(0) })
             ordered.forEach { c ->
                 DropdownMenuItem(
-                    text = { Text(if (c.parentId == null) c.name else "    ${c.name}") },
+                    text = { Text(if (c.parentId == null) app.veksel.catName(c.name) else "    ${app.veksel.catName(c.name)}") },
                     onClick = { open = false; onPick(c.id) },
                 )
             }
@@ -624,30 +626,30 @@ private fun OffsetSection(
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (target == null) {
-                Text("是退款、报销，或者别人还我的钱？", style = MaterialTheme.typography.titleSmall)
-                Text("选上原来那笔支出：这笔就不算收入，改成从那笔支出里扣掉（扣在支出那个月、那个分类）。账户余额照常加。",
+                Text(tr("是退款、报销，或者别人还我的钱？", "A refund, reimbursement or someone paying you back?"), style = MaterialTheme.typography.titleSmall)
+                Text(tr("选上原来那笔支出：这笔就不算收入，改成从那笔支出里扣掉（扣在支出那个月、那个分类）。账户余额照常加。", "Pick the original expense: this then isn't income but is deducted from that expense (in its month and category). The account balance still goes up."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = onPick) { Text("选被冲减的支出") }
+                OutlinedButton(onClick = onPick) { Text(tr("选被冲减的支出", "Pick the expense")) }
             } else {
-                val name = target.merchant ?: target.categoryName ?: "支出"
+                val name = target.merchant ?: app.veksel.catName(target.categoryName) ?: tr("支出", "Expense")
                 // 还没冲减的：不算这笔自己原来冲减的部分
                 val left = (target.amountMinor - target.offsetTotalMinor + ownOffsetMinor).coerceAtLeast(0)
-                Text("冲减：$name", style = MaterialTheme.typography.titleSmall)
+                Text(tr("冲减：$name", "Offsets: $name"), style = MaterialTheme.typography.titleSmall)
                 Text("${Fmt.day(target.occurredAt)} · ${target.accountName} · -${Fmt.amount(target.amountMinor, target.currency)}" +
-                    (if (left != target.amountMinor) " · 还没冲减的 ${Fmt.amount(left, target.currency)}" else ""),
+                    (if (left != target.amountMinor) tr(" · 还没冲减的 ${Fmt.amount(left, target.currency)}", " · ${Fmt.amount(left, target.currency)} not yet offset") else ""),
                     style = MaterialTheme.typography.bodySmall)
                 if (!target.currency.equals(incomeCurrency, ignoreCase = true)) {
                     OutlinedTextField(
                         value = offsetText, onValueChange = onOffsetText,
-                        label = { Text("冲减多少（${target.currency}）") },
-                        supportingText = { Text("那笔支出是 ${target.currency}，这笔是 $incomeCurrency：填相当于那笔支出的多少") },
+                        label = { Text(tr("冲减多少（${target.currency}）", "Amount to offset (${target.currency})")) },
+                        supportingText = { Text(tr("那笔支出是 ${target.currency}，这笔是 $incomeCurrency：填相当于那笔支出的多少", "That expense is in ${target.currency}, this one in $incomeCurrency: enter the equivalent in the expense's currency")) },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onPick) { Text("换一笔") }
-                    TextButton(onClick = onClear) { Text("不冲减了") }
+                    OutlinedButton(onClick = onPick) { Text(tr("换一笔", "Pick another")) }
+                    TextButton(onClick = onClear) { Text(tr("不冲减了", "Don't offset")) }
                 }
             }
         }
@@ -661,13 +663,13 @@ private fun OffsetsOfExpense(e: TransactionEntity, offsets: List<TransactionRow>
     val total = offsets.sumOf { it.offsetTotalMinor }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("已冲减 ${Fmt.amount(total, e.currency)} · 实际花了 ${Fmt.amount((e.amountMinor - total).coerceAtLeast(0), e.currency)}",
+            Text(tr("已冲减 ${Fmt.amount(total, e.currency)} · 实际花了 ${Fmt.amount((e.amountMinor - total).coerceAtLeast(0), e.currency)}", "Offset ${Fmt.amount(total, e.currency)} · actually spent ${Fmt.amount((e.amountMinor - total).coerceAtLeast(0), e.currency)}"),
                 style = MaterialTheme.typography.titleSmall)
             offsets.forEach { r ->
                 Text("+${Fmt.amount(r.amountMinor, r.currency)} · ${r.merchant ?: r.accountName} · ${Fmt.day(r.occurredAt)}",
                     style = MaterialTheme.typography.bodySmall)
             }
-            Text("统计里这笔按实际花的算。要改，打开那几笔收入。",
+            Text(tr("统计里这笔按实际花的算。要改，打开那几笔收入。", "Stats count what was actually spent. To change it, open those income entries."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -697,22 +699,22 @@ private fun OffsetPickerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("冲减哪笔支出？") },
+        title = { Text(tr("冲减哪笔支出？", "Which expense does it offset?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(query, { query = it }, label = { Text("搜商户、分类、备注或金额") }, singleLine = true,
+                OutlinedTextField(query, { query = it }, label = { Text(tr("搜商户、分类、备注或金额", "Search merchant, category, note or amount")) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth())
                 when {
-                    all == null -> Text("正在找…")
-                    shown.isEmpty() -> Text("这笔收入前 180 天内没有找到能冲减的支出", style = MaterialTheme.typography.bodySmall)
+                    all == null -> Text(tr("正在找…", "Searching…"))
+                    shown.isEmpty() -> Text(tr("这笔收入前 180 天内没有找到能冲减的支出", "No expense to offset in the 180 days before this income"), style = MaterialTheme.typography.bodySmall)
                     else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(shown, key = { it.id }) { r ->
                             val left = r.amountMinor - r.offsetTotalMinor
                             Column(Modifier.fillMaxWidth().clickable { onPick(r) }.padding(vertical = 8.dp)) {
-                                Text("${r.merchant ?: r.categoryName ?: "支出"} · -${Fmt.amount(r.amountMinor, r.currency)}",
+                                Text(tr("${r.merchant ?: r.categoryName ?: "支出"} · -${Fmt.amount(r.amountMinor, r.currency)}", "${r.merchant ?: app.veksel.catName(r.categoryName) ?: "Expense"} · -${Fmt.amount(r.amountMinor, r.currency)}"),
                                     style = MaterialTheme.typography.bodyMedium)
-                                Text(listOfNotNull(Fmt.day(r.occurredAt), r.categoryName.takeIf { r.merchant != null }, r.accountName,
-                                    if (left != r.amountMinor) "还没冲减的 ${Fmt.amount(left, r.currency)}" else null).joinToString(" · "),
+                                Text(listOfNotNull(Fmt.day(r.occurredAt), app.veksel.catName(r.categoryName).takeIf { r.merchant != null }, r.accountName,
+                                    if (left != r.amountMinor) tr("还没冲减的 ${Fmt.amount(left, r.currency)}", "${Fmt.amount(left, r.currency)} not yet offset") else null).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -721,7 +723,7 @@ private fun OffsetPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -738,17 +740,17 @@ private fun FxCostLine(leg: FxLeg, check: Pair<FxCostResult?, Boolean>) {
     val style = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     if (r == null) {
-        if (done) Text("还没有这天 ${leg.paidCurrency}/${leg.gotCurrency} 的中间价，取到汇率后才能算换汇成本", style = style, color = muted)
+        if (done) Text(tr("还没有这天 ${leg.paidCurrency}/${leg.gotCurrency} 的中间价，取到汇率后才能算换汇成本", "No ${leg.paidCurrency}/${leg.gotCurrency} mid-market rate for this day yet; the FX cost appears once it's fetched"), style = style, color = muted)
         return
     }
     Column {
         Text(
-            "实际汇率 1 ${leg.paidCurrency} = ${FxCost.rateText(r.effectiveRate)} ${leg.gotCurrency} · 中间价 ${FxCost.rateText(r.midRate)}",
+            tr("实际汇率 1 ${leg.paidCurrency} = ${FxCost.rateText(r.effectiveRate)} ${leg.gotCurrency} · 中间价 ${FxCost.rateText(r.midRate)}", "Actual rate 1 ${leg.paidCurrency} = ${FxCost.rateText(r.effectiveRate)} ${leg.gotCurrency} · mid ${FxCost.rateText(r.midRate)}"),
             style = style, color = muted,
         )
         Text(
-            if (r.costMinor >= 0) "换汇成本 ${Fmt.amount(r.costMinor, leg.paidCurrency)}（${FxCost.percent(r.ratio)}）"
-            else "比中间价还划算 ${Fmt.amount(-r.costMinor, leg.paidCurrency)}（${FxCost.percent(r.ratio.negate())}）",
+            if (r.costMinor >= 0) tr("换汇成本 ${Fmt.amount(r.costMinor, leg.paidCurrency)}（${FxCost.percent(r.ratio)}）", "FX cost ${Fmt.amount(r.costMinor, leg.paidCurrency)} (${FxCost.percent(r.ratio)})")
+            else tr("比中间价还划算 ${Fmt.amount(-r.costMinor, leg.paidCurrency)}（${FxCost.percent(r.ratio.negate())}）", "Better than mid-market by ${Fmt.amount(-r.costMinor, leg.paidCurrency)} (${FxCost.percent(r.ratio.negate())})"),
             style = style,
             color = if (r.costMinor > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
         )

@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -162,37 +164,37 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = subPageBottom())) {
         item(key = "top") {
-            val periodLabel = if (yearMode) "${month.year}年" else "${month.year}年${month.monthValue}月"
+            val periodLabel = if (yearMode) tr("${month.year}年", "${month.year}") else tr("${month.year}年${month.monthValue}月", "${Fmt.monthName(month.monthValue)} ${month.year}")
             if (!V.hyper) {
-                VBackBar(if (view == ReportView.STATS) "统计" else "日历", onBack) {
-                    MdPeriodSwitch(periodLabel, if (yearMode) "上一年" else "上个月", if (yearMode) "下一年" else "下个月",
+                VBackBar(if (view == ReportView.STATS) tr("统计", "Stats") else tr("日历", "Calendar"), onBack) {
+                    MdPeriodSwitch(periodLabel, if (yearMode) tr("上一年", "Previous year") else tr("上个月", "Previous month"), if (yearMode) tr("下一年", "Next year") else tr("下个月", "Next month"),
                         canNext, onPrev = prev, onNext = next)
                 }
                 return@item
             }
             VBackBar(
-                if (view == ReportView.STATS) "统计" else "日历", onBack,
-                subtitle = if (yearMode) "${month.year} 年" else "${month.year} 年 ${month.monthValue} 月",
+                if (view == ReportView.STATS) tr("统计", "Stats") else tr("日历", "Calendar"), onBack,
+                subtitle = if (yearMode) tr("${month.year} 年", "${month.year}") else tr("${month.year} 年 ${month.monthValue} 月", "${Fmt.monthName(month.monthValue)} ${month.year}"),
             ) {
-                VIconButton(VIcons.ChevronLeft, if (yearMode) "上一年" else "上个月", onClick = prev)
-                VIconButton(VIcons.ChevronRight, if (yearMode) "下一年" else "下个月", enabled = canNext, onClick = next)
+                VIconButton(VIcons.ChevronLeft, if (yearMode) tr("上一年", "Previous year") else tr("上个月", "Previous month"), onClick = prev)
+                VIconButton(VIcons.ChevronRight, if (yearMode) tr("下一年", "Next year") else tr("下个月", "Next month"), enabled = canNext, onClick = next)
             }
         }
         item(key = "view") {
             if (!V.hyper) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MdPills(listOf(ReportView.STATS to "统计", ReportView.CALENDAR to "日历"), view, { view = it })
+                    MdPills(listOf(ReportView.STATS to tr("统计", "Stats"), ReportView.CALENDAR to tr("日历", "Calendar")), view, { view = it })
                     Spacer(Modifier.weight(1f))
                     if (view == ReportView.STATS) {
-                        MdPills(listOf(ReportPeriod.MONTH to "按月", ReportPeriod.YEAR to "按年"), period, { period = it })
+                        MdPills(listOf(ReportPeriod.MONTH to tr("按月", "Month"), ReportPeriod.YEAR to tr("按年", "Year")), period, { period = it })
                     }
                 }
                 return@item
             }
             Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                VSegmented(listOf(ReportView.STATS to "统计", ReportView.CALENDAR to "日历"), view, { view = it })
+                VSegmented(listOf(ReportView.STATS to tr("统计", "Stats"), ReportView.CALENDAR to tr("日历", "Calendar")), view, { view = it })
                 if (view == ReportView.STATS) {
-                    VSegmented(listOf(ReportPeriod.MONTH to "按月", ReportPeriod.YEAR to "按年"), period, { period = it })
+                    VSegmented(listOf(ReportPeriod.MONTH to tr("按月", "Month"), ReportPeriod.YEAR to tr("按年", "Year")), period, { period = it })
                 }
             }
         }
@@ -217,10 +219,10 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
         if (view == ReportView.STATS) {
             item(key = "overview") {
                 if (!V.hyper) {
-                    MdOverview(conv, base, if (yearMode) "${month.year} 年" else "${month.monthValue} 月")
+                    MdOverview(conv, base, if (yearMode) tr("${month.year} 年", "${month.year}") else tr("${month.monthValue} 月", "${Fmt.monthName(month.monthValue)}"))
                     return@item
                 }
-                Overview(conv, base, if (yearMode) "${month.year} 年" else "${month.monthValue} 月",
+                Overview(conv, base, if (yearMode) tr("${month.year} 年", "${month.year}") else tr("${month.monthValue} 月", "${Fmt.monthName(month.monthValue)}"),
                     days = if (yearMode) null else if (month == thisMonth) today.dayOfMonth else month.lengthOfMonth())
             }
             if (yearMode) item(key = "bars") {
@@ -236,16 +238,16 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             val slices: List<Slice> = (if (dp == null) {
                 ofKind.filter { it.base != null }.groupBy { topOf(it.row) }.map { (k, list) ->
                     val cat = catById[k]
-                    Slice(k, cat?.name ?: "未分类", cat?.name, cat?.icon, list.sumOf { it.base ?: 0L }, list.size)
+                    Slice(k, app.veksel.catName(cat?.name) ?: tr("未分类", "Uncategorized"), cat?.name, cat?.icon, list.sumOf { it.base ?: 0L }, list.size)
                 }
             } else {
                 ofKind.filter { it.base != null && topOf(it.row) == dp }.groupBy { it.row.categoryId ?: NO_CATEGORY }.map { (k, list) ->
                     val cat = catById[k]
                     val own = k == dp || k == NO_CATEGORY
                     val name = when {
-                        k == NO_CATEGORY -> "未分类"
-                        own -> "${cat?.name ?: ""}（未细分）"
-                        else -> cat?.name ?: "?"
+                        k == NO_CATEGORY -> tr("未分类", "Uncategorized")
+                        own -> (app.veksel.catName(cat?.name) ?: "") + tr("（未细分）", " (general)")
+                        else -> app.veksel.catName(cat?.name) ?: "?"
                     }
                     Slice(k, name, cat?.name, cat?.icon, list.sumOf { it.base ?: 0L }, list.size)
                 }
@@ -256,7 +258,7 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     MdCategoryRanking(
                         kind = kind, onKind = { kind = it },
                         slices = slices,
-                        drilledName = dp?.let { catById[it]?.name ?: "未分类" },
+                        drilledName = dp?.let { app.veksel.catName(catById[it]?.name) ?: tr("未分类", "Uncategorized") },
                         drilledCatName = dp?.let { catById[it]?.name },
                         selectedChild = drillChild,
                         base = base,
@@ -275,7 +277,7 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                 CategoryPanel(
                     kind = kind, onKind = { kind = it },
                     slices = slices,
-                    drilledName = dp?.let { catById[it]?.name ?: "未分类" },
+                    drilledName = dp?.let { app.veksel.catName(catById[it]?.name) ?: tr("未分类", "Uncategorized") },
                     selectedChild = drillChild,
                     base = base,
                     onBackUp = { drillParent = null; drillChild = null },
@@ -295,12 +297,12 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     .filter { topOf(it) == dp && (drillChild == null || (it.categoryId ?: NO_CATEGORY) == drillChild) }
                     .sortedByDescending { it.occurredAt }
                 item(key = "detail-h") {
-                    val name = (drillChild ?: dp).let { k -> slices.firstOrNull { it.key == k }?.name ?: catById[k]?.name ?: "未分类" }
-                    SectionHeader("$name · ${detail.size} 笔")
+                    val name = (drillChild ?: dp).let { k -> slices.firstOrNull { it.key == k }?.name ?: app.veksel.catName(catById[k]?.name) ?: tr("未分类", "Uncategorized") }
+                    SectionHeader(tr("$name · ${detail.size} 笔", "$name · ${detail.size}"))
                 }
                 item(key = "detail") {
                     if (detail.isEmpty()) {
-                        Text("没有记录", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = c.muted, fontSize = 13.sp)
+                        Text(tr("没有记录", "No entries"), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = c.muted, fontSize = 13.sp)
                     } else VCard {
                         detail.forEachIndexed { i, r ->
                             if (i > 0) TxDivider()
@@ -311,7 +313,7 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             }
             fxSummary?.takeIf { it.items.isNotEmpty() || it.missingRate > 0 }?.let { fx ->
                 item(key = "fx") {
-                    FxCostPanel(fx, base, if (yearMode) "${month.year} 年" else "${month.monthValue} 月", onOpen)
+                    FxCostPanel(fx, base, if (yearMode) tr("${month.year} 年", "${month.year}") else tr("${month.monthValue} 月", "${Fmt.monthName(month.monthValue)}"), onOpen)
                 }
             }
         } else {
@@ -322,11 +324,11 @@ fun ReportScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             if (sd != null && YearMonth.from(sd) == month) {
                 val dayRows = filtered.filter { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() == sd }
                 item(key = "day-h") {
-                    SectionHeader("${sd.monthValue}月${sd.dayOfMonth}日 · ${dayRows.size} 笔", daySubtotal(dayRows, base, true)?.let { money(it) })
+                    SectionHeader(tr("${sd.monthValue}月${sd.dayOfMonth}日 · ${dayRows.size} 笔", "${Fmt.monthName(sd.monthValue)} ${sd.dayOfMonth} · ${dayRows.size}"), daySubtotal(dayRows, base, true)?.let { money(it) })
                 }
                 item(key = "day") {
                     if (dayRows.isEmpty()) {
-                        Text("这天没有记录", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = c.muted, fontSize = 13.sp)
+                        Text(tr("这天没有记录", "Nothing on this day"), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = c.muted, fontSize = 13.sp)
                     } else VCard {
                         dayRows.forEachIndexed { i, r ->
                             if (i > 0) TxDivider()
@@ -355,25 +357,25 @@ private fun FilterBar(
     Column(Modifier.padding(horizontal = 14.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DropChip(
-                label = accounts.firstOrNull { it.id == accountId }?.name ?: "全部账户",
+                label = accounts.firstOrNull { it.id == accountId }?.name ?: tr("全部账户", "All accounts"),
                 active = accountId != 0L,
-                options = listOf(0L to "全部账户") + accounts.map { it.id to (if (it.archived) "${it.name}（已归档）" else it.name) },
+                options = listOf(0L to tr("全部账户", "All accounts")) + accounts.map { it.id to (if (it.archived) tr("${it.name}（已归档）", "${it.name} (archived)") else it.name) },
                 onPick = onAccount,
             )
             DropChip(
-                label = currency.ifEmpty { "全部币种" },
+                label = currency.ifEmpty { tr("全部币种", "All currencies") },
                 active = currency.isNotEmpty(),
-                options = listOf("" to "全部币种") + currencies.map { it to it },
+                options = listOf("" to tr("全部币种", "All currencies")) + currencies.map { it to it },
                 onPick = onCurrency,
             )
         }
         OutlinedTextField(
             keyword, onKeyword,
-            placeholder = { Text("搜索商户、备注、分类、账户") },
+            placeholder = { Text(tr("搜索商户、备注、分类、账户", "Search merchant, note, category, account")) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             trailingIcon = if (keyword.isNotEmpty()) {
-                { TextButton(onClick = { onKeyword("") }) { Text("清除") } }
+                { TextButton(onClick = { onKeyword("") }) { Text(tr("清除", "Clear")) } }
             } else null,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -411,29 +413,29 @@ private fun Overview(conv: List<Conv>, base: String, label: String, days: Int?) 
         }
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$label 支出 · 折合 $base", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
+            Text(tr("$label 支出 · 折合 $base", "$label spending · in $base"), Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
             HideAmountsToggle()
         }
         AmountText(Money.format(expense, base), base, c.text, 30.sp, weight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            OverviewNumber("收入", Money.format(income, base), c.income)
-            OverviewNumber("结余", signedBalance(income - expense, base), c.text)
-            if (days != null && days > 0) OverviewNumber("日均支出", Money.format(expense / days, base), c.text)
+            OverviewNumber(tr("收入", "Income"), Money.format(income, base), c.income)
+            OverviewNumber(tr("结余", "Net"), signedBalance(income - expense, base), c.text)
+            if (days != null && days > 0) OverviewNumber(tr("日均支出", "Daily average"), Money.format(expense / days, base), c.text)
         }
-        Text("共 ${conv.size} 笔（不含转账）", color = c.faint, fontSize = 11.sp)
+        Text(tr("共 ${conv.size} 笔（不含转账）", "${conv.size} entries (transfers excluded)"), color = c.faint, fontSize = 11.sp)
         if (foreign.isNotEmpty()) {
             Text(
-                money("其中外币原额：" + foreign.joinToString("；") { (cur, ei) ->
+                money(tr("其中外币原额：", "Foreign amounts: ") + foreign.joinToString(tr("；", "; ")) { (cur, ei) ->
                     listOfNotNull(
-                        ei.first.takeIf { it != 0L }?.let { "支出 ${Money.format(it, cur)}" },
-                        ei.second.takeIf { it != 0L }?.let { "收入 ${Money.format(it, cur)}" },
+                        ei.first.takeIf { it != 0L }?.let { tr("支出 ${Money.format(it, cur)}", "spent ${Money.format(it, cur)}") },
+                        ei.second.takeIf { it != 0L }?.let { tr("收入 ${Money.format(it, cur)}", "received ${Money.format(it, cur)}") },
                     ).joinToString(" ").let { "$cur $it" }
                 }),
                 color = c.muted, fontSize = 12.sp, lineHeight = 17.sp, style = Tnum,
             )
         }
         if (missing > 0) {
-            Text("$missing 笔外币还没有汇率，没算进去（我的 → 汇率与主币种）", color = c.warnText, fontSize = 12.sp)
+            Text(tr("$missing 笔外币还没有汇率，没算进去（我的 → 汇率与主币种）", "$missing foreign-currency items have no rate yet and are left out (Me → Rates & main currency)"), color = c.warnText, fontSize = 12.sp)
         }
     }
 }
@@ -457,7 +459,7 @@ private fun MonthBars(conv: List<Conv>, year: Int, zone: ZoneId, onPick: (Int) -
     }
     val max = values.maxOrNull()?.takeIf { it > 0 } ?: 1L
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-        Text("$year 年每月支出", color = c.muted, fontSize = 12.sp)
+        Text(tr("$year 年每月支出", "Monthly spending in $year"), color = c.muted, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth().height(130.dp), verticalAlignment = Alignment.Bottom) {
             for (i in 0 until 12) {
                 Column(
@@ -505,17 +507,17 @@ private fun CategoryPanel(
     val focus = slices.firstOrNull { it.key == selected }
 
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-        VSegmented(listOf(TxKind.EXPENSE to "支出分类", TxKind.INCOME to "收入分类"), kind, onKind)
+        VSegmented(listOf(TxKind.EXPENSE to tr("支出分类", "Expense categories"), TxKind.INCOME to tr("收入分类", "Income categories")), kind, onKind)
         if (drilledName != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBackUp) { Text("‹ 全部分类") }
+                TextButton(onClick = onBackUp) { Text(tr("‹ 全部分类", "‹ All categories")) }
                 Text(drilledName, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
             Donut(slices, total, selected, onTap = tap)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val label = focus?.name ?: drilledName ?: if (kind == TxKind.EXPENSE) "总支出" else "总收入"
+                val label = focus?.name ?: drilledName ?: if (kind == TxKind.EXPENSE) tr("总支出", "Total spent") else tr("总收入", "Total income")
                 Text(label, color = c.muted, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 50.dp))
                 Text(money(Money.format(focus?.amount ?: total, base)), color = c.text, fontSize = 18.sp,
@@ -527,9 +529,9 @@ private fun CategoryPanel(
             }
         }
         if (slices.isEmpty()) {
-            Text("这段时间没有${if (kind == TxKind.EXPENSE) "支出" else "收入"}", color = c.muted, fontSize = 13.sp)
+            Text(tr("这段时间没有${if (kind == TxKind.EXPENSE) "支出" else "收入"}", "No ${if (kind == TxKind.EXPENSE) "spending" else "income"} in this period"), color = c.muted, fontSize = 13.sp)
         } else if (drilledName == null) {
-            Text(if (highlight == null) "点一个分类高亮，再点一次看二级分类" else "再点一次「${focus?.name ?: ""}」看二级分类和明细",
+            Text(if (highlight == null) tr("点一个分类高亮，再点一次看二级分类", "Tap a category to highlight it, tap again for subcategories") else tr("再点一次「${focus?.name ?: ""}」看二级分类和明细", "Tap \"${focus?.name ?: ""}\" again for subcategories and entries"),
                 color = c.faint, fontSize = 11.sp)
         }
         slices.forEachIndexed { i, s ->
@@ -546,7 +548,7 @@ private fun CategoryPanel(
                 CategoryIcon(kind, s.catName, 30.dp, s.icon)
                 Column(Modifier.weight(1f)) {
                     Text(s.name, color = c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${s.count} 笔 · " + percent(s.amount, total), color = c.faint, fontSize = 11.sp)
+                    Text(tr("${s.count} 笔 · ", "${s.count} · ") + percent(s.amount, total), color = c.faint, fontSize = 11.sp)
                 }
                 Text(money(Money.format(s.amount, base)), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = Tnum)
                 if (drilledName == null) Text("›", color = if (on) c.primary else c.muted, fontSize = 15.sp)
@@ -613,11 +615,15 @@ private fun Donut(slices: List<Slice>, total: Long, selected: Long?, onTap: (Lon
 
 // ---------------------------------------------------------------- 日历
 
-private val WEEK_HEAD = listOf("一", "二", "三", "四", "五", "六", "日")
+private val WEEK_HEAD: List<String> get() =
+    if (app.veksel.Lang.english) listOf("M", "T", "W", "T", "F", "S", "S") else listOf("一", "二", "三", "四", "五", "六", "日")
 
 /** 日历格子里的金额：整数；一万以上写成「1.2万」 */
 private fun compact(minor: Long, currency: String): String {
     val v = Money.fromMinor(minor, currency)
+    if (app.veksel.Lang.english && v >= java.math.BigDecimal(10_000)) {
+        return v.divide(java.math.BigDecimal(1_000)).setScale(0, RoundingMode.HALF_UP).toPlainString() + "k"
+    }
     return if (v >= java.math.BigDecimal(10_000)) {
         v.divide(java.math.BigDecimal(10_000)).setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + "万"
     } else v.setScale(0, RoundingMode.HALF_UP).toPlainString()
@@ -650,9 +656,9 @@ private fun CalendarPanel(
 
     VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row {
-            Text(money("支出 ${Money.format(expense.values.sum(), base)}"), Modifier.weight(1f), color = c.expense, fontSize = 13.sp,
+            Text(money(tr("支出 ${Money.format(expense.values.sum(), base)}", "Spent ${Money.format(expense.values.sum(), base)}")), Modifier.weight(1f), color = c.expense, fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold, style = Tnum)
-            Text(money("收入 ${Money.format(income.values.sum(), base)} $base"), color = c.income, fontSize = 13.sp,
+            Text(money(tr("收入 ${Money.format(income.values.sum(), base)} $base", "Income ${Money.format(income.values.sum(), base)} $base")), color = c.income, fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold, style = Tnum)
         }
         Row(Modifier.fillMaxWidth()) {
@@ -680,7 +686,7 @@ private fun CalendarPanel(
                 }
             }
         }
-        if (missing > 0) Text("$missing 笔外币还没有汇率，没算进去", color = c.warnText, fontSize = 12.sp)
+        if (missing > 0) Text(tr("$missing 笔外币还没有汇率，没算进去", "$missing foreign-currency items have no rate yet and are left out"), color = c.warnText, fontSize = 12.sp)
     }
 }
 

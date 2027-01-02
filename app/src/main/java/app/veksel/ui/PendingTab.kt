@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,7 +56,7 @@ fun PendingTab(modifier: Modifier, onEdit: (Long, Boolean) -> Unit) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val items = list ?: return@LazyColumn
         if (items.isEmpty()) item {
-            Text("没有待确认的交易。识别到付款通知后会出现在这里。",
+            Text(tr("没有待确认的交易。识别到付款通知后会出现在这里。", "Nothing to confirm. Recognized payment notifications show up here."),
                 Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(items, key = { it.id }) { p ->
@@ -69,8 +71,8 @@ fun PendingTab(modifier: Modifier, onEdit: (Long, Boolean) -> Unit) {
         if (unrecognized.isNotEmpty()) {
             item(key = "unrecognized-header") {
                 Column(Modifier.padding(top = 16.dp, start = 4.dp, end = 4.dp)) {
-                    Text("没认出来的通知（最近 $UNRECOGNIZED_DAYS 天）", style = MaterialTheme.typography.titleSmall)
-                    Text("来自记账来源、但规则没认出来、原文里也找不到唯一金额的通知。复制成样本发给规则维护，或者手动记一笔。",
+                    Text(tr("没认出来的通知（最近 $UNRECOGNIZED_DAYS 天）", "Unrecognized notifications (last $UNRECOGNIZED_DAYS days)"), style = MaterialTheme.typography.titleSmall)
+                    Text(tr("来自记账来源、但规则没认出来、原文里也找不到唯一金额的通知。复制成样本发给规则维护，或者手动记一笔。", "Notifications from a tracked app that no rule matched and that have no single clear amount. Copy one as a sample for the rule maintainer, or record it by hand."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -105,9 +107,9 @@ private fun UnrecognizedCard(r: RawCapture, onCopy: () -> Unit, onRecord: () -> 
             }
             Text(rawText(r), style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(onClick = onDismiss) { Text("不用管") }
-                OutlinedButton(onClick = onCopy) { Text("复制为样本") }
-                Button(onClick = onRecord) { Text("手动记这笔") }
+                TextButton(onClick = onDismiss) { Text(tr("不用管", "Ignore")) }
+                OutlinedButton(onClick = onCopy) { Text(tr("复制为样本", "Copy as sample")) }
+                Button(onClick = onRecord) { Text(tr("手动记这笔", "Record manually")) }
             }
         }
     }
@@ -146,7 +148,7 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
                     weight = FontWeight.Bold, maskable = false) // 核对时要看得到金额
             }
             if (p.needsReview) {
-                Text("没认出来，请核对：规则没匹配上，金额是从原文里找的。请点「修改」确认金额和方向。",
+                Text(tr("没认出来，请核对：规则没匹配上，金额是从原文里找的。请点「修改」确认金额和方向。", "Not recognized, please check: no rule matched and the amount was picked from the text. Tap Edit to confirm the amount and direction."),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 raw?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -154,20 +156,20 @@ private fun PendingCard(p: PendingTransaction, onConfirm: () -> Unit, onEdit: ()
                 }
             }
             val targetText = account?.let { acc ->
-                "记到：${acc.name}" + (categoryName?.let { " · $it" } ?: "")
-            } ?: p.card?.let { "新卡 $it：请点「修改」选一次账户，以后自动记住" }
-                ?: "没有绑定这个来源的账户，请点「修改」"
+                tr("记到：${acc.name}", "To: ${acc.name}") + (app.veksel.catName(categoryName)?.let { " · $it" } ?: "")
+            } ?: p.card?.let { tr("新卡 $it：请点「修改」选一次账户，以后自动记住", "New card $it: tap Edit and pick an account once; it's remembered after that") }
+                ?: tr("没有绑定这个来源的账户，请点「修改」", "No account is linked to this source; tap Edit")
             Text(targetText, color = c.muted, fontSize = 12.sp)
             if (p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null) {
-                Text("⚠ 可能和另一笔重复（同金额同币种，时间接近）", color = MaterialTheme.colorScheme.error,
+                Text(tr("⚠ 可能和另一笔重复（同金额同币种，时间接近）", "⚠ Possible duplicate (same amount and currency, close in time)"), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(onClick = onDismiss) { Text("忽略") }
+                TextButton(onClick = onDismiss) { Text(tr("忽略", "Ignore")) }
                 // 收款：可能是退款、报销、朋友 AA 还钱，记成冲减，不算收入
-                if (p.kind == TxKind.INCOME) TextButton(onClick = onOffset) { Text("是还我的钱") }
-                OutlinedButton(onClick = onEdit) { Text("修改") }
-                Button(onClick = onConfirm, enabled = account != null && !p.needsReview) { Text("记一笔") }
+                if (p.kind == TxKind.INCOME) TextButton(onClick = onOffset) { Text(tr("是还我的钱", "It's a repayment")) }
+                OutlinedButton(onClick = onEdit) { Text(tr("修改", "Edit")) }
+                Button(onClick = onConfirm, enabled = account != null && !p.needsReview) { Text(tr("记一笔", "Record")) }
             }
         }
     }

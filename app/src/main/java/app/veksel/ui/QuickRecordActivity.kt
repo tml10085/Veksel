@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
@@ -111,6 +113,7 @@ class QuickRecordActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        app.veksel.Lang.refresh(this)
         // 面板自己做进出动画，窗口不再叠加系统的打开/关闭动画（不然点遮罩后要多等一下）
         if (Build.VERSION.SDK_INT >= 34) {
             overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
@@ -245,7 +248,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 toAccountId = matchedTo?.id ?: 0L
             } else {
                 val matchedCategory = req.categoryName?.let { target ->
-                    categories.firstOrNull { it.kind == kind && it.name.equals(target, ignoreCase = true) }
+                    categories.firstOrNull { it.kind == kind && (it.name.equals(target, ignoreCase = true) || app.veksel.catName(it.name).equals(target, ignoreCase = true)) }
                 } ?: repo.suggestForMerchant(merchant, kind, req.sourceId, currency).category
                 categoryId = matchedCategory?.id ?: 0L
                 userPickedCategory = req.categoryName != null && matchedCategory != null
@@ -337,10 +340,10 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
     fun onEvaluate() {
         if (crossTo) {
             AmountExpr.evaluate(toAmountExpr)?.let { toAmountExpr = it.stripTrailingZeros().toPlainString() }
-                ?: run { error = "算式还没输完" }
+                ?: run { error = tr("算式还没输完", "The sum isn't finished") }
         } else {
             AmountExpr.evaluate(amountExpr)?.let { amountExpr = it.stripTrailingZeros().toPlainString() }
-                ?: run { error = "算式还没输完" }
+                ?: run { error = tr("算式还没输完", "The sum isn't finished") }
         }
     }
 
@@ -359,13 +362,13 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
             }
 
             error = when {
-                accounts.none { it.id == accountId } -> "请先选择账户"
-                !Money.isKnownCurrency(cur) -> "币种不对"
-                value == null -> "请输入正确的金额或算式"
-                value <= BigDecimal.ZERO -> "金额必须大于 0"
-                minor == null -> "$cur 最多 ${Money.fractionDigits(cur)} 位小数"
-                kind == TxKind.TRANSFER && (toAccount == null || toAccount.id == accountId) -> "请选择不同的转入账户"
-                isCrossCurrencyTransfer && targetMinor == null -> "请点「到账」输入 ${toAccount?.currency} 到账金额"
+                accounts.none { it.id == accountId } -> tr("请先选择账户", "Please pick an account first")
+                !Money.isKnownCurrency(cur) -> tr("币种不对", "Unknown currency")
+                value == null -> tr("请输入正确的金额或算式", "Please enter a valid amount or sum")
+                value <= BigDecimal.ZERO -> tr("金额必须大于 0", "Amount must be above 0")
+                minor == null -> tr("$cur 最多 ${Money.fractionDigits(cur)} 位小数", "$cur allows at most ${Money.fractionDigits(cur)} decimals")
+                kind == TxKind.TRANSFER && (toAccount == null || toAccount.id == accountId) -> tr("请选择不同的转入账户", "Please pick a different destination account")
+                isCrossCurrencyTransfer && targetMinor == null -> tr("请点「到账」输入 ${toAccount?.currency} 到账金额", "Tap Received and enter the ${toAccount?.currency} amount")
                 else -> null
             }
             if (error != null || minor == null) return
@@ -395,7 +398,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 } catch (e: Exception) {
                     // 没保存成功：留在面板上，草稿不清，可以改了再点
                     Log.e("QuickRecord", "保存失败", e)
-                    error = "没保存成功：${e.message ?: e.javaClass.simpleName}"
+                    error = tr("没保存成功：${e.message ?: e.javaClass.simpleName}", "Couldn't save: ${e.message ?: e.javaClass.simpleName}")
                     saving = false
                     return@launch
                 }
@@ -405,7 +408,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 val accName = fromAccount?.name.orEmpty()
                 Toast.makeText(
                     context,
-                    "已记：${Fmt.signed(kind, minor, cur)}（$accName）",
+                    tr("已记：${Fmt.signed(kind, minor, cur)}（$accName）", "Recorded: ${Fmt.signed(kind, minor, cur)} ($accName)"),
                     Toast.LENGTH_SHORT,
                 ).show()
                 dismiss()
@@ -469,11 +472,11 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
             // 顶部：支出/收入/转账 + 清草稿 / 收起
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 VSegmented(
-                    listOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入", TxKind.TRANSFER to "转账"),
+                    listOf(TxKind.EXPENSE to tr("支出", "Expense"), TxKind.INCOME to tr("收入", "Income"), TxKind.TRANSFER to tr("转账", "Transfer")),
                     kind, ::switchKind, Modifier.weight(1f),
                 )
                 if (restoredFromDraft) {
-                    SmallTextButton("清草稿") {
+                    SmallTextButton(tr("清草稿", "Clear draft")) {
                         amountExpr = ""
                         toAmountExpr = ""
                         merchant = ""
@@ -483,7 +486,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                         repo.settings.clearQuickDraft()
                     }
                 }
-                SmallTextButton("收起", dismiss)
+                SmallTextButton(tr("收起", "Close"), dismiss)
             }
 
             // 金额大字：左边币种标签，右边金额，下面一行算式结果
@@ -510,7 +513,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 }
                 if (AmountExpr.hasOperator(amountExpr)) {
                     Text(
-                        if (evaluatedMain != null) "= ${evaluatedMain.toPlainString()} $effectiveCurrency" else "等待输入下一个数字…",
+                        if (evaluatedMain != null) "= ${evaluatedMain.toPlainString()} $effectiveCurrency" else tr("等待输入下一个数字…", "Waiting for the next number…"),
                         Modifier.fillMaxWidth(), color = c.faint, fontSize = 12.sp, style = Tnum, textAlign = TextAlign.End,
                     )
                 }
@@ -523,8 +526,8 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
             val dlgTheme = if (c.dark) android.R.style.Theme_Material_Dialog else android.R.style.Theme_Material_Light_Dialog
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text((if (fromScreenshot) "截图 · " else "") + "时间", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
-                Pill(if (shownTime == null) "今天" else Fmt.day(shownTime), false) {
+                Text((if (fromScreenshot) tr("截图 · ", "Screenshot · ") else "") + tr("时间", "Time"), Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
+                Pill(if (shownTime == null) tr("今天", "Today") else Fmt.day(shownTime), false) {
                     val base = shownTime ?: System.currentTimeMillis()
                     val cal = Calendar.getInstance().apply { timeInMillis = base }
                     DatePickerDialog(ctx, dlgTheme, { _, y, m, d ->
@@ -533,7 +536,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                         datePicker.maxDate = System.currentTimeMillis()
                     }.show()
                 }
-                Pill(if (shownTime == null) "现在" else Fmt.time(shownTime), false) {
+                Pill(if (shownTime == null) tr("现在", "Now") else Fmt.time(shownTime), false) {
                     val base = shownTime ?: System.currentTimeMillis()
                     val cal = Calendar.getInstance().apply { timeInMillis = base }
                     TimePickerDialog(ctx, dlgTheme, { _, h, min ->
@@ -544,11 +547,11 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                 }
             }
             if (fromScreenshot && occurredAt <= 0L && pickedTime <= 0L) {
-                Text("截图上没认出日期，默认记成现在；不是今天的请点日期改", color = c.warnText, fontSize = 12.sp,
+                Text(tr("截图上没认出日期，默认记成现在；不是今天的请点日期改", "No date found on the screenshot, so it's set to now; tap the date if it wasn't today"), color = c.warnText, fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 4.dp))
             }
             if (fromScreenshot && LastScreenshot.pages.isNotEmpty()) {
-                Text("认错了？复制识别结果为样本", color = c.faint, fontSize = 12.sp,
+                Text(tr("认错了？复制识别结果为样本", "Wrong? Copy the recognition result as a sample"), color = c.faint, fontSize = 12.sp,
                     modifier = Modifier
                         .clickable { copySample(ctx, LastScreenshot.pages, LastScreenshot.found) }
                         .padding(horizontal = 4.dp, vertical = 2.dp))
@@ -556,7 +559,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
 
             // 账户：一排点一下就选
             AccountChipsRow(
-                label = if (kind == TxKind.TRANSFER) "转出" else "账户",
+                label = if (kind == TxKind.TRANSFER) tr("转出", "From") else tr("账户", "Account"),
                 accounts = accounts,
                 selectedId = accountId,
                 onSelect = { a ->
@@ -571,7 +574,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
 
             if (kind == TxKind.TRANSFER) {
                 AccountChipsRow(
-                    label = "转入",
+                    label = tr("转入", "To"),
                     accounts = accounts.filter { it.id != accountId },
                     selectedId = toAccountId,
                     onSelect = { a -> toAccountId = a.id; error = null },
@@ -584,9 +587,9 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("到账（${toAccount.currency}）", Modifier.weight(1f), color = c.muted, fontSize = 13.sp)
+                        Text(tr("到账（${toAccount.currency}）", "Received (${toAccount.currency})"), Modifier.weight(1f), color = c.muted, fontSize = 13.sp)
                         Text(
-                            toAmountExpr.ifEmpty { "点这里输入到账金额" },
+                            toAmountExpr.ifEmpty { tr("点这里输入到账金额", "Tap to enter the amount received") },
                             color = if (toAmountExpr.isEmpty()) c.faint else c.text,
                             fontSize = if (toAmountExpr.isEmpty()) 13.sp else 18.sp,
                             fontWeight = FontWeight.SemiBold, style = Tnum,
@@ -601,7 +604,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
             }
 
             if (kind != TxKind.TRANSFER) {
-                SmallTextButton(if (showDetails) "收起商户/备注" else "＋ 商户/备注") { showDetails = !showDetails }
+                SmallTextButton(if (showDetails) tr("收起商户/备注", "Hide merchant/note") else tr("＋ 商户/备注", "+ Merchant/note")) { showDetails = !showDetails }
             }
 
             if (showDetails || kind == TxKind.TRANSFER) {
@@ -609,7 +612,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                     OutlinedTextField(
                         value = merchant,
                         onValueChange = { merchant = it },
-                        label = { Text(if (kind == TxKind.TRANSFER) "用途（如还花呗）" else "商户") },
+                        label = { Text(if (kind == TxKind.TRANSFER) tr("用途（如还花呗）", "Purpose (e.g. card repayment)") else tr("商户", "Merchant")) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
@@ -617,7 +620,7 @@ private fun QuickRecordSheet(uri: Uri?, launchSeq: Int, occurredAt: Long, fromSc
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("备注") },
+                        label = { Text(tr("备注", "Note")) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
@@ -720,7 +723,7 @@ private fun CategoryRows(categories: List<Category>, selected: Long, onPick: (Lo
                     CategoryIcon(p.kind, p.name, 38.dp, p.icon)
                 }
                 Text(
-                    p.name, fontSize = 11.sp, maxLines = 1,
+                    app.veksel.catName(p.name), fontSize = 11.sp, maxLines = 1,
                     color = if (on) c.text else c.muted,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier.padding(top = 2.dp),
@@ -734,7 +737,7 @@ private fun CategoryRows(categories: List<Category>, selected: Long, onPick: (Lo
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             children.forEach { ch ->
-                Pill(ch.name, ch.id == selected) { onPick(if (ch.id == selected) selectedParent!! else ch.id) }
+                Pill(app.veksel.catName(ch.name), ch.id == selected) { onPick(if (ch.id == selected) selectedParent!! else ch.id) }
             }
         }
     }
@@ -821,14 +824,14 @@ private fun QuickKeypad(
             Key("0", Modifier.weight(1f)) { onKey("0") }
             Key(".", Modifier.weight(1f)) { onKey(".") }
             Key(
-                if (hasOperator) "=" else "记一笔",
+                if (hasOperator) "=" else tr("记一笔", "Record"),
                 Modifier.weight(1f),
                 if (hasOperator) KeyStyle.OPERATOR else KeyStyle.GO,
                 enabled = hasOperator || submitEnabled,
             ) { if (hasOperator) onEvaluate() else onSubmit() }
         }
         if (hasOperator) {
-            Key("直接按计算结果记一笔", Modifier.fillMaxWidth(), KeyStyle.GO, enabled = submitEnabled, onClick = onSubmit)
+            Key(tr("直接按计算结果记一笔", "Record the result directly"), Modifier.fillMaxWidth(), KeyStyle.GO, enabled = submitEnabled, onClick = onSubmit)
         }
     }
 }

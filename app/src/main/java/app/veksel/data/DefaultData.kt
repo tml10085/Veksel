@@ -27,12 +27,13 @@ object DefaultData {
 
     val income: List<String> = listOf("工资", "奖金", "红包", "退款", "报销", "转账收入", "利息理财", "二手转卖", "其他收入")
 
-    val accounts: List<Account> = listOf(
+    /** 默认账户：名字按第一次打开时的界面语言起（之后就是用户的数据，不再跟着语言变） */
+    val accounts: List<Account> get() = listOf(
         Account(name = "Revolut", currency = "DKK", sourceIds = "revolut,googlewallet", sortOrder = 0),
-        Account(name = "支付宝", currency = "CNY", sourceIds = "alipay", sortOrder = 1),
-        Account(name = "微信", currency = "CNY", sourceIds = "wechat", sortOrder = 2),
+        Account(name = app.veksel.tr("支付宝", "Alipay"), currency = "CNY", sourceIds = "alipay", sortOrder = 1),
+        Account(name = app.veksel.tr("微信", "WeChat"), currency = "CNY", sourceIds = "wechat", sortOrder = 2),
         Account(name = "MobilePay", currency = "DKK", sourceIds = "mobilepay", sortOrder = 3),
         Account(name = "Danske Bank", currency = "DKK", sortOrder = 4),
-        Account(name = "现金", currency = "DKK", sortOrder = 5),
+        Account(name = app.veksel.tr("现金", "Cash"), currency = "DKK", sortOrder = 5),
     )
 }

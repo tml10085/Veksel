@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -211,7 +213,7 @@ fun VBackBar(
     if (V.hyper) {
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 4.dp, bottom = 4.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                VIconButton(VIcons.ChevronLeft, "返回", onClick = onBack)
+                VIconButton(VIcons.ChevronLeft, tr("返回", "Back"), onClick = onBack)
                 Spacer(Modifier.weight(1f))
                 actions()
             }
@@ -224,7 +226,7 @@ fun VBackBar(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VIconButton(VIcons.ChevronLeft, "返回", onClick = onBack)
+            VIconButton(VIcons.ChevronLeft, tr("返回", "Back"), onClick = onBack)
             Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.Bottom) {
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) {
@@ -324,7 +326,7 @@ fun HideAmountsToggle(tint: Color = V.colors.muted) {
         Modifier.size(32.dp).clip(CircleShape).clickable { settings.setHideAmounts(!hidden) },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(if (hidden) VIcons.EyeOff else VIcons.Eye, if (hidden) "显示金额" else "隐藏金额", Modifier.size(18.dp), tint = tint)
+        Icon(if (hidden) VIcons.EyeOff else VIcons.Eye, if (hidden) tr("显示金额", "Show amounts") else tr("隐藏金额", "Hide amounts"), Modifier.size(18.dp), tint = tint)
     }
 }
 

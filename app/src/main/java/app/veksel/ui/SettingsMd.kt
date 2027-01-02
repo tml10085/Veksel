@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.background
@@ -75,6 +77,7 @@ internal object SettingGlyphs {
         "undo" to "M9 14l-5-5 5-5 M4 9h10a6 6 0 0 1 0 12h-3",
         "cloud" to "M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A3.8 3.8 0 0 1 17.5 18Z",
         "update" to "M12 4v12 M7 11l5 5 5-5 M5 20h14",
+        "lang" to "M4 5h8 M8 3v2 M5.5 5c1 3.5 3.5 6 6.5 7.5 M10.5 5c-1 3.5-3.5 6-6.5 7.5 M13 21l4-10 4 10 M14.5 17.5h5",
         "palette" to "M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3.5 3H16a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 21Z M7.5 11.5h0 M10 7.5h0 M14.5 7.5h0",
     )
     private val cache = HashMap<String, ImageVector>()
@@ -196,7 +199,7 @@ internal fun <T> MdChoiceDialog(title: String, options: List<Pair<T, String>>, s
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -207,9 +210,9 @@ internal fun whenText(ms: Long, now: Long = System.currentTimeMillis()): String 
     val sameYear = a.get(Calendar.YEAR) == b.get(Calendar.YEAR)
     val dayDiff = b.get(Calendar.DAY_OF_YEAR) - a.get(Calendar.DAY_OF_YEAR)
     val day = when {
-        sameYear && dayDiff == 0 -> "今天"
-        sameYear && dayDiff == 1 -> "昨天"
-        sameYear -> "${a.get(Calendar.MONTH) + 1}月${a.get(Calendar.DAY_OF_MONTH)}日"
+        sameYear && dayDiff == 0 -> tr("今天", "Today")
+        sameYear && dayDiff == 1 -> tr("昨天", "Yesterday")
+        sameYear -> tr("${a.get(Calendar.MONTH) + 1}月${a.get(Calendar.DAY_OF_MONTH)}日", "${Fmt.monthName(a.get(Calendar.MONTH) + 1)} ${a.get(Calendar.DAY_OF_MONTH)}")
         else -> "${a.get(Calendar.YEAR)}-${a.get(Calendar.MONTH) + 1}-${a.get(Calendar.DAY_OF_MONTH)}"
     }
     return day + " " + Fmt.time(ms)
@@ -224,24 +227,24 @@ internal fun MdStatusHeader(status: SetupStatus, connected: Boolean, sources: In
     val c = V.colors
     val good = status.allGood && connected
     val title = when {
-        !status.listenerAccess -> "自动记账没开"
-        !status.allGood -> "自动记账有 ${status.missing} 项没设置好"
-        !connected -> "通知监听还没连上"
-        else -> "自动记账正常"
+        !status.listenerAccess -> tr("自动记账没开", "Auto-recording is off")
+        !status.allGood -> tr("自动记账有 ${status.missing} 项没设置好", "Auto-recording: ${status.missing} settings need attention")
+        !connected -> tr("通知监听还没连上", "Notification listener not connected yet")
+        else -> tr("自动记账正常", "Auto-recording is working")
     }
     val xiaomi = DeviceStatus.isXiaomi()
     val missingNames = buildList {
-        if (!status.listenerAccess) add("读取通知")
-        if (!status.canNotify) add("确认卡")
-        if (status.headsUpOff) add("横幅")
-        if (!status.batteryOk) add("后台")
-        if (xiaomi && status.autostart == DeviceStatus.Tri.NO) add("自启动")
+        if (!status.listenerAccess) add(tr("读取通知", "notification access"))
+        if (!status.canNotify) add(tr("确认卡", "confirmation cards"))
+        if (status.headsUpOff) add(tr("横幅", "banners"))
+        if (!status.batteryOk) add(tr("后台", "background"))
+        if (xiaomi && status.autostart == DeviceStatus.Tri.NO) add(tr("自启动", "autostart"))
     }
     val detail = when {
-        expanded -> "收起详情"
-        missingNames.isNotEmpty() -> missingNames.joinToString("、") + " 没设置，点这里看怎么开"
-        !connected -> "已授权，重启手机或把通知权限关了再开"
-        else -> (if (xiaomi) "读取通知、确认卡、后台、自启动" else "读取通知、确认卡、后台") + "都已设置"
+        expanded -> tr("收起详情", "Hide details")
+        missingNames.isNotEmpty() -> missingNames.joinToString(tr("、", ", ")) + tr(" 没设置，点这里看怎么开", " not set up; tap to see how")
+        !connected -> tr("已授权，重启手机或把通知权限关了再开", "Access granted; restart the phone or toggle notification access off and on")
+        else -> (if (xiaomi) tr("读取通知、确认卡、后台、自启动", "Notification access, confirmation cards, background, autostart") else tr("读取通知、确认卡、后台", "Notification access, confirmation cards, background")) + tr("都已设置", " all set")
     }
     Column(
         Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 4.dp),
@@ -251,7 +254,7 @@ internal fun MdStatusHeader(status: SetupStatus, connected: Boolean, sources: In
             Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(
-            "$sources 个来源 · 最后收到付款通知 " + if (lastCapture > 0) whenText(lastCapture) else "还没有",
+            tr("$sources 个来源 · 最后收到付款通知 ", "$sources sources · last payment notification ") + if (lastCapture > 0) whenText(lastCapture) else tr("还没有", "none yet"),
             color = c.muted, fontSize = 12.5.sp, style = Tnum, modifier = Modifier.padding(top = 4.dp),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -273,15 +276,25 @@ internal fun MdAppearanceGroup() {
     val heroKey by settings.heroColor.collectAsState()
     var pickStyle by rememberSaveable { mutableStateOf(false) }
     var pickDark by rememberSaveable { mutableStateOf(false) }
+    var pickLang by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    var langChoice by androidx.compose.runtime.remember { mutableStateOf(app.veksel.Lang.choice(context)) }
+    val langs = listOf(
+        app.veksel.AppLanguage.SYSTEM to tr("跟随系统", "System"),
+        app.veksel.AppLanguage.ZH to "中文",
+        app.veksel.AppLanguage.EN to "English",
+    )
     val styles = listOf(UiStyle.MD to "MD", UiStyle.HYPER to "HyperOS")
-    val darks = listOf(DarkMode.SYSTEM to "跟随系统", DarkMode.LIGHT to "浅色", DarkMode.DARK to "深色")
+    val darks = listOf(DarkMode.SYSTEM to tr("跟随系统", "System"), DarkMode.LIGHT to tr("浅色", "Light"), DarkMode.DARK to tr("深色", "Dark"))
     val canDynamic = Build.VERSION.SDK_INT >= 31
 
-    MdGroupTitle("外观")
+    MdGroupTitle(tr("外观", "Appearance"))
     MdGroup {
-        MdSettingRow("style", "界面风格", trailing = styles.first { it.first == style }.second) { pickStyle = true }
+        MdSettingRow("style", tr("界面风格", "Style"), trailing = styles.first { it.first == style }.second) { pickStyle = true }
         MdSettingDivider()
-        MdSettingRow("moon", "深色模式", trailing = darks.first { it.first == dark }.second) { pickDark = true }
+        MdSettingRow("moon", tr("深色模式", "Dark mode"), trailing = darks.first { it.first == dark }.second) { pickDark = true }
+        MdSettingDivider()
+        MdSettingRow("lang", tr("语言", "Language"), trailing = langs.first { it.first == langChoice }.second) { pickLang = true }
         MdSettingDivider()
         if (style == UiStyle.HYPER) {
             Row(
@@ -290,7 +303,7 @@ internal fun MdAppearanceGroup() {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SettingIcon("palette")
-                Text("首页主卡颜色", Modifier.weight(1f), color = V.colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(tr("首页主卡颜色", "Home card colour"), Modifier.weight(1f), color = V.colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 HeroColors.all.forEach { h ->
                     val on = h.key == heroKey || (HeroColors.all.none { it.key == heroKey } && h == HeroColors.all.first())
                     Box(
@@ -299,21 +312,25 @@ internal fun MdAppearanceGroup() {
                             .padding(if (on) 4.dp else 1.dp)
                             .clip(CircleShape).background(h.color)
                             .clickable { settings.setHeroColor(h.key) }
-                            .semantics { contentDescription = h.label + if (on) "，已选" else "" },
+                            .semantics { contentDescription = tr(h.label, h.key.replaceFirstChar { it.uppercase() }) + if (on) tr("，已选", ", selected") else "" },
                     )
                 }
             }
         } else {
-            MdSwitchRow("drop", "跟随壁纸取色", if (canDynamic) null else "需要 Android 12 以上",
+            MdSwitchRow("drop", tr("跟随壁纸取色", "Colours from wallpaper"), if (canDynamic) null else tr("需要 Android 12 以上", "Needs Android 12 or later"),
                 checked = dynamic && canDynamic, enabled = canDynamic, onChange = settings::setDynamicColor)
         }
         MdSettingDivider()
-        MdSwitchRow("red", "支出金额用红色", "关着时支出用正文颜色", expenseRed, onChange = settings::setExpenseRed)
+        MdSwitchRow("red", tr("支出金额用红色", "Show spending in red"), tr("关着时支出用正文颜色", "When off, spending uses the normal text colour"), expenseRed, onChange = settings::setExpenseRed)
         MdSettingDivider()
-        MdSwitchRow("hide", "隐藏金额", "截图、给别人看手机时用", hidden, onChange = settings::setHideAmounts)
+        MdSwitchRow("hide", tr("隐藏金额", "Hide amounts"), tr("截图、给别人看手机时用", "For screenshots or showing your phone to others"), hidden, onChange = settings::setHideAmounts)
     }
-    if (pickStyle) MdChoiceDialog("界面风格", styles, style, settings::setUiStyle) { pickStyle = false }
-    if (pickDark) MdChoiceDialog("深色模式", darks, dark, settings::setDarkMode) { pickDark = false }
+    if (pickStyle) MdChoiceDialog(tr("界面风格", "Style"), styles, style, settings::setUiStyle) { pickStyle = false }
+    if (pickLang) MdChoiceDialog(tr("语言", "Language"), langs, langChoice, { v ->
+        langChoice = v
+        app.veksel.Lang.set(context, v)
+    }) { pickLang = false }
+    if (pickDark) MdChoiceDialog(tr("深色模式", "Dark mode"), darks, dark, settings::setDarkMode) { pickDark = false }
 }
 
 /** 快捷速记的说明和入口（从「记账」组点开） */
@@ -323,29 +340,29 @@ internal fun QuickRecordDialog(onDismiss: () -> Unit) {
     val c = V.colors
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("快捷速记") },
+        title = { Text(tr("快捷速记", "Quick record")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "支付宝/微信前台扫码不弹通知时用：把「记一笔」磁贴加到下拉控制中心，下拉点一下就在当前页面上方弹出半屏键盘，记完回到原应用。",
+                    tr("支付宝/微信前台扫码不弹通知时用：把「记一笔」磁贴加到下拉控制中心，下拉点一下就在当前页面上方弹出半屏键盘，记完回到原应用。", "For when a payment shows no notification (e.g. scanning a QR code in Alipay/WeChat): add the Record tile to Quick Settings, and one tap opens a half-screen keypad over the current app; you're back where you were afterwards."),
                     color = c.text, fontSize = 14.sp,
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     OutlinedButton(onClick = { QuickRecordTileService.requestAddTile(context) }, Modifier.fillMaxWidth()) {
-                        Text("添加到控制中心")
+                        Text(tr("添加到控制中心", "Add to Quick Settings"))
                     }
                 }
                 OutlinedButton(onClick = {
                     onDismiss()
                     context.startActivity(Intent(context, QuickRecordActivity::class.java))
-                }, Modifier.fillMaxWidth()) { Text("打开半屏速记") }
+                }, Modifier.fillMaxWidth()) { Text(tr("打开半屏速记", "Open quick record")) }
                 Text(
-                    "外部 URL 调用：veksel://dialog?amount=25.5&currency=CNY&merchant=店名（只预填，点「记一笔」才入账）",
+                    tr("外部 URL 调用：veksel://dialog?amount=25.5&currency=CNY&merchant=店名（只预填，点「记一笔」才入账）", "External URL: veksel://dialog?amount=25.5&currency=CNY&merchant=Shop (only prefills; nothing is saved until you tap Record)"),
                     color = c.muted, fontSize = 12.sp,
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("好") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("好", "OK")) } },
     )
 }
 
@@ -361,31 +378,31 @@ internal fun MdBookkeepingGroup(onFx: () -> Unit, onCategories: () -> Unit) {
     val supported = repo.rules.sources.count { it.patterns.isNotEmpty() }
     val ruleErrors = repo.rules.errors
 
-    MdGroupTitle("记账")
+    MdGroupTitle(tr("记账", "Bookkeeping"))
     MdGroup {
         MdSettingRow(
-            "globe", "汇率与主币种",
-            trailing = if (unlocked > 0) "$base · $unlocked 笔缺汇率" else "$base · " + if (fxOnline) "联网" else "手填",
+            "globe", tr("汇率与主币种", "Rates & main currency"),
+            trailing = if (unlocked > 0) tr("$base · $unlocked 笔缺汇率", "$base · $unlocked missing rates") else "$base · " + if (fxOnline) tr("联网", "online") else tr("手填", "manual"),
             ok = if (unlocked > 0) false else null, onClick = onFx,
         )
         MdSettingDivider()
-        MdSettingRow("tag", "分类管理", onClick = onCategories)
+        MdSettingRow("tag", tr("分类管理", "Categories"), onClick = onCategories)
         MdSettingDivider()
-        MdSettingRow("bolt", "快捷速记", trailing = "磁贴 · 半屏") { quick = true }
+        MdSettingRow("bolt", tr("快捷速记", "Quick record"), trailing = tr("磁贴 · 半屏", "Tile · half screen")) { quick = true }
         MdSettingDivider()
         MdSettingRow(
-            "rules", "识别规则",
-            trailing = if (ruleErrors.isNotEmpty()) "规则文件有错" else "$supported 个来源",
+            "rules", tr("识别规则", "Recognition rules"),
+            trailing = if (ruleErrors.isNotEmpty()) tr("规则文件有错", "Rule file error") else tr("$supported 个来源", "$supported sources"),
             ok = if (ruleErrors.isNotEmpty()) false else null, expanded = showRules,
         ) { showRules = !showRules }
         if (showRules) {
             Column(Modifier.padding(start = 62.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 repo.rules.sources.forEach { s ->
-                    Text("${s.name}：" + if (s.patterns.isEmpty()) "还没有规则（等真实通知样本）" else "${s.patterns.size} 条规则，版本 ${s.version}",
+                    Text(tr("${s.name}：", "${app.veksel.sourceLabel(s.name)}: ") + if (s.patterns.isEmpty()) tr("还没有规则（等真实通知样本）", "no rules yet (waiting for real notification samples)") else tr("${s.patterns.size} 条规则，版本 ${s.version}", "${s.patterns.size} rules, version ${s.version}"),
                         color = V.colors.muted, fontSize = 13.sp)
                 }
                 ruleErrors.forEach { e ->
-                    Text("规则文件 ${e.file} 有错：${e.message}", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    Text(tr("规则文件 ${e.file} 有错：${e.message}", "Rule file ${e.file} has an error: ${e.message}"), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 }
             }
         }
@@ -402,16 +419,16 @@ internal fun MdMiscGroup(onDebug: () -> Unit) {
     androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 12.dp))
     MdGroup {
         MdSettingRow(
-            "update", "检查更新",
+            "update", tr("检查更新", "Check for updates"),
             trailing = when {
-                s.found != null -> "有新版本 " + UpdateCheck.label(s.found!!)
-                s.checking -> "正在检查…"
-                else -> "当前 ${BuildConfig.VERSION_NAME}"
+                s.found != null -> tr("有新版本 ", "New version ") + releaseLabel(s.found!!)
+                s.checking -> tr("正在检查…", "Checking…")
+                else -> tr("当前 ${BuildConfig.VERSION_NAME}", "Current ${BuildConfig.VERSION_NAME}")
             },
             ok = if (s.found != null) true else null,
         ) { open = true }
         MdSettingDivider()
-        MdSettingRow("bug", "调试", trailing = "原始通知", onClick = onDebug)
+        MdSettingRow("bug", tr("调试", "Debug"), trailing = tr("原始通知", "Raw notifications"), onClick = onDebug)
     }
     if (open) UpdateDialog { open = false }
 }

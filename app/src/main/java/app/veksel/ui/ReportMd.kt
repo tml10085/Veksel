@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,29 +121,29 @@ internal fun MdFilterBar(
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MdDropChip(
-                label = accounts.firstOrNull { it.id == accountId }?.name ?: "全部账户",
+                label = accounts.firstOrNull { it.id == accountId }?.name ?: tr("全部账户", "All accounts"),
                 active = accountId != 0L,
-                options = listOf(0L to "全部账户") + accounts.map { it.id to (if (it.archived) "${it.name}（已归档）" else it.name) },
+                options = listOf(0L to tr("全部账户", "All accounts")) + accounts.map { it.id to (if (it.archived) tr("${it.name}（已归档）", "${it.name} (archived)") else it.name) },
                 onPick = onAccount,
             )
             if (currencies.size > 1 || currency.isNotEmpty()) {
                 MdDropChip(
-                    label = currency.ifEmpty { "全部币种" },
+                    label = currency.ifEmpty { tr("全部币种", "All currencies") },
                     active = currency.isNotEmpty(),
-                    options = listOf("" to "全部币种") + currencies.map { it to it },
+                    options = listOf("" to tr("全部币种", "All currencies")) + currencies.map { it to it },
                     onPick = onCurrency,
                 )
             }
-            MdChip(keyword.ifBlank { "搜索" }, keyword.isNotBlank(), VIcons.Search) { searching = !searching }
+            MdChip(keyword.ifBlank { tr("搜索", "Search") }, keyword.isNotBlank(), VIcons.Search) { searching = !searching }
         }
         if (searching || keyword.isNotEmpty()) {
             OutlinedTextField(
                 keyword, onKeyword,
-                placeholder = { Text("搜索商户、备注、分类、账户") },
+                placeholder = { Text(tr("搜索商户、备注、分类、账户", "Search merchant, note, category, account")) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 trailingIcon = if (keyword.isNotEmpty()) {
-                    { TextButton(onClick = { onKeyword(""); searching = false }) { Text("清除") } }
+                    { TextButton(onClick = { onKeyword(""); searching = false }) { Text(tr("清除", "Clear")) } }
                 } else null,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -165,28 +167,28 @@ internal fun MdOverview(conv: List<Conv>, base: String, label: String) {
     val number = Money.format(expense, base)
     Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$label 支出 · 折合 $base", color = c.muted, fontSize = 13.sp)
+            Text(tr("$label 支出 · 折合 $base", "$label spending · in $base"), color = c.muted, fontSize = 13.sp)
             HideAmountsToggle(c.faint)
         }
         AmountText(number, null, c.text, if (number.length > 9) 38.sp else 46.sp, weight = FontWeight.Bold)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-            MdOverviewStat("收入", signedBalance(income, base), c.income)
-            MdOverviewStat("结余", signedBalance(income - expense, base), c.text)
-            MdOverviewStat("笔数", "${conv.size} 笔", c.text, maskable = false)
+            MdOverviewStat(tr("收入", "Income"), signedBalance(income, base), c.income)
+            MdOverviewStat(tr("结余", "Net"), signedBalance(income - expense, base), c.text)
+            MdOverviewStat(tr("笔数", "Entries"), tr("${conv.size} 笔", "${conv.size}"), c.text, maskable = false)
         }
         if (foreign.isNotEmpty()) {
             Text(
-                money("其中外币原额：" + foreign.joinToString(" · ") { (cur, ei) ->
+                money(tr("其中外币原额：", "Foreign amounts: ") + foreign.joinToString(" · ") { (cur, ei) ->
                     listOfNotNull(
-                        ei.first.takeIf { it != 0L }?.let { "支出 ${Money.format(it, cur)}" },
-                        ei.second.takeIf { it != 0L }?.let { "收入 ${Money.format(it, cur)}" },
+                        ei.first.takeIf { it != 0L }?.let { tr("支出 ${Money.format(it, cur)}", "spent ${Money.format(it, cur)}") },
+                        ei.second.takeIf { it != 0L }?.let { tr("收入 ${Money.format(it, cur)}", "received ${Money.format(it, cur)}") },
                     ).joinToString(" ").let { "$cur $it" }
                 }),
                 color = c.faint, fontSize = 12.sp, lineHeight = 17.sp, style = Tnum, modifier = Modifier.padding(top = 8.dp),
             )
         }
         if (missing > 0) {
-            Text("$missing 笔外币还没有汇率，没算进去（我的 → 汇率与主币种）", color = c.warnText, fontSize = 12.sp,
+            Text(tr("$missing 笔外币还没有汇率，没算进去（我的 → 汇率与主币种）", "$missing foreign-currency items have no rate yet and are left out (Me → Rates & main currency)"), color = c.warnText, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 6.dp))
         }
     }
@@ -230,18 +232,18 @@ internal fun MdCategoryRanking(
     val c = V.colors
     val total = slices.sumOf { it.amount }
     val max = slices.maxOfOrNull { it.amount }?.takeIf { it > 0 } ?: 1L
-    MdSectionTitle(drilledName ?: "分类") {
-        MdPills(listOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入"), kind, onKind)
+    MdSectionTitle(drilledName ?: tr("分类", "Categories")) {
+        MdPills(listOf(TxKind.EXPENSE to tr("支出", "Expense"), TxKind.INCOME to tr("收入", "Income")), kind, onKind)
     }
     if (drilledName != null) {
         Text(
-            "‹ 全部分类", color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            tr("‹ 全部分类", "‹ All categories"), color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(start = 14.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onBackUp)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
     if (slices.isEmpty()) {
-        Text("这段时间没有${if (kind == TxKind.EXPENSE) "支出" else "收入"}", color = c.muted, fontSize = 13.sp,
+        Text(tr("这段时间没有${if (kind == TxKind.EXPENSE) "支出" else "收入"}", "No ${if (kind == TxKind.EXPENSE) "spending" else "income"} in this period"), color = c.muted, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
         return
     }
@@ -263,7 +265,7 @@ internal fun MdCategoryRanking(
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(s.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Text("${s.count} 笔", color = c.faint, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 1.dp))
+                        Text(tr("${s.count} 笔", "${s.count}"), color = c.faint, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 1.dp))
                         Spacer(Modifier.weight(1f))
                         Text(money(Money.format(s.amount, base)), color = c.text, fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold, style = Tnum, maxLines = 1)
@@ -281,6 +283,6 @@ internal fun MdCategoryRanking(
         }
     }
     if (drilledName == null) {
-        Text("点分类看二级分类和明细", color = c.faint, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp))
+        Text(tr("点分类看二级分类和明细", "Tap a category for subcategories and entries"), color = c.faint, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp))
     }
 }

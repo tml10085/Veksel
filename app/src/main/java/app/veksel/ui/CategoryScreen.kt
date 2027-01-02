@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
@@ -69,10 +71,10 @@ fun CategoryScreen(onBack: () -> Unit) {
         Modifier.fillMaxSize().background(c.bg),
         contentPadding = PaddingValues(bottom = subPageBottom()),
     ) {
-        item(key = "top") { VBackBar("分类管理", onBack) }
+        item(key = "top") { VBackBar(tr("分类管理", "Categories"), onBack) }
         item(key = "kind") {
             VSegmented(
-                listOf(TxKind.EXPENSE to "支出", TxKind.INCOME to "收入"), kind, { kind = it },
+                listOf(TxKind.EXPENSE to tr("支出", "Expense"), TxKind.INCOME to tr("收入", "Income")), kind, { kind = it },
                 Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }
@@ -102,7 +104,7 @@ fun CategoryScreen(onBack: () -> Unit) {
                     if (kind == TxKind.EXPENSE || children.isNotEmpty()) {
                         VRowDivider()
                         Text(
-                            "＋ 添加「${p.name}」的子分类",
+                            tr("＋ 添加「${app.veksel.catName(p.name)}」的子分类", "+ Add subcategory to \"${app.veksel.catName(p.name)}\""),
                             Modifier.fillMaxWidth().clickable { editing = Category(name = "", kind = kind, parentId = p.id) }
                                 .padding(start = 60.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
                             color = c.primary, fontSize = 14.sp,
@@ -114,7 +116,7 @@ fun CategoryScreen(onBack: () -> Unit) {
 
         item(key = "add") {
             Text(
-                "＋ 添加一级分类",
+                tr("＋ 添加一级分类", "+ Add top-level category"),
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)
                     .vSurface()
                     .clickable { editing = Category(name = "", kind = kind) }
@@ -124,7 +126,7 @@ fun CategoryScreen(onBack: () -> Unit) {
         }
 
         if (archived.isNotEmpty()) {
-            item(key = "archived-h") { SectionHeader("已归档（记账时不显示，旧账单里还在）") }
+            item(key = "archived-h") { SectionHeader(tr("已归档（记账时不显示，旧账单里还在）", "Archived (hidden when recording, still on old entries)")) }
             item(key = "archived") {
                 VCard {
                     archived.forEachIndexed { i, a ->
@@ -135,10 +137,10 @@ fun CategoryScreen(onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             CategoryIcon(a.kind, a.name, 32.dp, a.icon)
-                            val parentName = a.parentId?.let { byId[it]?.name }
-                            Text(if (parentName != null) "$parentName / ${a.name}" else a.name, Modifier.weight(1f),
+                            val parentName = a.parentId?.let { byId[it]?.name }?.let { app.veksel.catName(it) }
+                            Text(if (parentName != null) "$parentName / ${app.veksel.catName(a.name)}" else app.veksel.catName(a.name), Modifier.weight(1f),
                                 color = c.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = { scope.launch { repo.restoreCategory(a) } }) { Text("恢复") }
+                            TextButton(onClick = { scope.launch { repo.restoreCategory(a) } }) { Text(tr("恢复", "Restore")) }
                         }
                     }
                 }
@@ -151,14 +153,14 @@ fun CategoryScreen(onBack: () -> Unit) {
             editing = null
             scope.launch {
                 notice = when (repo.removeCategory(e)) {
-                    Repository.CategoryRemoval.DELETED -> "已删除「${e.name}」"
-                    Repository.CategoryRemoval.ARCHIVED -> "「${e.name}」用过或有子分类，已归档（可以在下面恢复）"
+                    Repository.CategoryRemoval.DELETED -> tr("已删除「${app.veksel.catName(e.name)}」", "Deleted \"${app.veksel.catName(e.name)}\"")
+                    Repository.CategoryRemoval.ARCHIVED -> tr("「${app.veksel.catName(e.name)}」用过或有子分类，已归档（可以在下面恢复）", "\"${app.veksel.catName(e.name)}\" is in use or has subcategories, so it was archived (restore it below)")
                 }
             }
         }
         CategoryDialog(
             initial = e,
-            parentName = e.parentId?.let { byId[it]?.name },
+            parentName = e.parentId?.let { byId[it]?.name }?.let { app.veksel.catName(it) },
             onDismiss = { editing = null },
             onSave = { updated ->
                 editing = null
@@ -186,10 +188,10 @@ private fun CategoryLine(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CategoryIcon(cat.kind, cat.name, if (depth == 0) 34.dp else 28.dp, cat.icon)
-        Text(cat.name, Modifier.weight(1f), color = c.text, fontSize = if (depth == 0) 15.sp else 14.sp,
+        Text(app.veksel.catName(cat.name), Modifier.weight(1f), color = c.text, fontSize = if (depth == 0) 15.sp else 14.sp,
             fontWeight = if (depth == 0) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        VIconButton(VIcons.ChevronUp, "上移", enabled = canUp) { onMove(true) }
-        VIconButton(VIcons.ChevronDown, "下移", enabled = canDown) { onMove(false) }
+        VIconButton(VIcons.ChevronUp, tr("上移", "Move up"), enabled = canUp) { onMove(true) }
+        VIconButton(VIcons.ChevronDown, tr("下移", "Move down"), enabled = canDown) { onMove(false) }
     }
 }
 
@@ -203,12 +205,14 @@ private fun CategoryDialog(
     onRemove: (() -> Unit)?,
 ) {
     val c = V.colors
-    var name by remember { mutableStateOf(initial.name) }
+    // 英文界面下内置分类显示英文名；没改名就存回原来的名字（图标和颜色按原名找）
+    var name by remember { mutableStateOf(app.veksel.catName(initial.name)) }
     var icon by remember { mutableStateOf(initial.icon.orEmpty()) }
+    val realName = if (name.trim() == app.veksel.catName(initial.name)) initial.name else name.trim()
     val title = when {
-        initial.id != 0L -> "编辑分类"
-        parentName != null -> "「$parentName」的子分类"
-        else -> "新的一级分类"
+        initial.id != 0L -> tr("编辑分类", "Edit category")
+        parentName != null -> tr("「$parentName」的子分类", "Subcategory of \"$parentName\"")
+        else -> tr("新的一级分类", "New top-level category")
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -216,16 +220,16 @@ private fun CategoryDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CategoryIcon(initial.kind, name.trim(), 44.dp, icon.ifBlank { null })
-                    OutlinedTextField(name, { name = it.take(12) }, label = { Text("名称") }, singleLine = true, modifier = Modifier.weight(1f))
+                    CategoryIcon(initial.kind, realName, 44.dp, icon.ifBlank { null })
+                    OutlinedTextField(name, { name = it.take(12) }, label = { Text(tr("名称", "Name")) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (icon.isNotBlank() && CategoryGlyphs.keyOf(icon) == null) "图标：现在是以前选的 emoji，点下面换成线条图标"
-                        else "图标（再点一次取消，用默认）",
+                        if (icon.isNotBlank() && CategoryGlyphs.keyOf(icon) == null) tr("图标：现在是以前选的 emoji，点下面换成线条图标", "Icon: currently an older emoji; tap below to switch to a line icon")
+                        else tr("图标（再点一次取消，用默认）", "Icon (tap again to clear and use the default)"),
                         Modifier.weight(1f), color = c.muted, fontSize = 12.sp,
                     )
-                    if (icon.isNotBlank()) TextButton(onClick = { icon = "" }) { Text("用默认") }
+                    if (icon.isNotBlank()) TextButton(onClick = { icon = "" }) { Text(tr("用默认", "Use default")) }
                 }
                 FlowRow(
                     Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
@@ -238,20 +242,20 @@ private fun CategoryDialog(
                                 .then(if (v == icon) Modifier.border(2.dp, c.primary, RoundedCornerShape(12.dp)) else Modifier)
                                 .clickable { icon = if (icon == v) "" else v }
                                 .padding(2.dp),
-                        ) { CategoryIcon(initial.kind, name.trim(), 34.dp, v, neutral = true) }
+                        ) { CategoryIcon(initial.kind, realName, 34.dp, v, neutral = true) }
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
-                onSave(initial.copy(name = name.trim(), icon = icon.ifBlank { null }))
-            }) { Text("保存") }
+                onSave(initial.copy(name = realName, icon = icon.ifBlank { null }))
+            }) { Text(tr("保存", "Save")) }
         },
         dismissButton = {
             Row {
-                if (onRemove != null) TextButton(onClick = onRemove) { Text("删除", color = c.expense) }
-                TextButton(onClick = onDismiss) { Text("取消") }
+                if (onRemove != null) TextButton(onClick = onRemove) { Text(tr("删除", "Delete"), color = c.expense) }
+                TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) }
             }
         },
     )

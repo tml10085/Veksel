@@ -1,5 +1,7 @@
 package app.veksel.data
 
+import app.veksel.tr
+
 import app.veksel.core.Fx
 import app.veksel.core.FxRate
 import java.net.HttpURLConnection
@@ -27,7 +29,7 @@ class FrankfurterFetcher(private val host: String = "https://api.frankfurter.dev
             conn.setRequestProperty("User-Agent", "Veksel")
             conn.setRequestProperty("Accept", "application/json")
             val code = conn.responseCode
-            if (code !in 200..299) throw java.io.IOException("汇率接口返回 HTTP $code")
+            if (code !in 200..299) throw java.io.IOException(tr("汇率接口返回 HTTP $code", "Rate service returned HTTP $code"))
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             return Fx.parseFrankfurter(body)
         } finally {

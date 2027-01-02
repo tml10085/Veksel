@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,15 +98,15 @@ internal fun MdMonthBar(
                     .clickable { open = true }.padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${month.year}年${month.monthValue}月", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Icon(VIcons.ChevronDown, "选月份", Modifier.padding(start = 4.dp).size(16.dp), tint = c.muted)
+                Text(tr("${month.year}年${month.monthValue}月", "${Fmt.monthName(month.monthValue)} ${month.year}"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Icon(VIcons.ChevronDown, tr("选月份", "Pick month"), Modifier.padding(start = 4.dp).size(16.dp), tint = c.muted)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 (0 until MONTH_MENU_SIZE).map { thisMonth.minusMonths(it.toLong()) }.forEach { m ->
                     DropdownMenuItem(
                         text = {
                             Text(
-                                if (m.year == thisMonth.year) "${m.monthValue}月" else "${m.year}年${m.monthValue}月",
+                                if (m.year == thisMonth.year) tr("${m.monthValue}月", "${Fmt.monthName(m.monthValue)}") else tr("${m.year}年${m.monthValue}月", "${Fmt.monthName(m.monthValue)} ${m.year}"),
                                 fontWeight = if (m == month) FontWeight.Bold else FontWeight.Normal,
                             )
                         },
@@ -114,9 +116,9 @@ internal fun MdMonthBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        VIconButton(VIcons.Chart, "统计", onClick = onReport)
-        VIconButton(VIcons.ChevronLeft, "上个月") { onPick(month.minusMonths(1)) }
-        VIconButton(VIcons.ChevronRight, "下个月", enabled = month < thisMonth) { if (month < thisMonth) onPick(month.plusMonths(1)) }
+        VIconButton(VIcons.Chart, tr("统计", "Stats"), onClick = onReport)
+        VIconButton(VIcons.ChevronLeft, tr("上个月", "Previous month")) { onPick(month.minusMonths(1)) }
+        VIconButton(VIcons.ChevronRight, tr("下个月", "Next month"), enabled = month < thisMonth) { if (month < thisMonth) onPick(month.plusMonths(1)) }
     }
 }
 
@@ -141,25 +143,25 @@ internal fun MdSummary(s: SummaryData, rows: List<TransactionRow>?, month: YearM
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (s.converted) "本月支出 · 折合 ${main.currency}" else "本月支出 · ${main.currency}", color = c.muted, fontSize = 13.sp)
+            Text(if (s.converted) tr("本月支出 · 折合 ${main.currency}", "Spent this month · in ${main.currency}") else tr("本月支出 · ${main.currency}", "Spent this month · ${main.currency}"), color = c.muted, fontSize = 13.sp)
             HideAmountsToggle(c.faint)
         }
         AmountText(number, null, c.text, if (number.length > 9) 38.sp else 46.sp, weight = FontWeight.Bold)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-            MdStat("收入", signedBalance(main.income, main.currency), c.income)
-            MdStat("结余", signedBalance(main.balance, main.currency), c.text)
+            MdStat(tr("收入", "Income"), signedBalance(main.income, main.currency), c.income)
+            MdStat(tr("结余", "Net"), signedBalance(main.balance, main.currency), c.text)
             val f = foreign.firstOrNull()
-            if (f != null) MdStat(if (s.converted) "其中外币" else "外币支出", "${f.currency} ${Money.format(f.expense, f.currency)}", c.text)
-            else MdStat("日均", Money.format(avg, main.currency), c.text)
+            if (f != null) MdStat(if (s.converted) tr("其中外币", "Foreign part") else tr("外币支出", "Foreign spending"), "${f.currency} ${Money.format(f.expense, f.currency)}", c.text)
+            else MdStat(tr("日均", "Daily avg"), Money.format(avg, main.currency), c.text)
         }
         if (foreign.size > 1) {
             Text(
-                money("另有 " + foreign.drop(1).joinToString(" · ") { "${it.currency} ${Money.format(it.expense, it.currency)}" }),
+                money(tr("另有 ", "Plus ") + foreign.drop(1).joinToString(" · ") { "${it.currency} ${Money.format(it.expense, it.currency)}" }),
                 color = c.muted, fontSize = 12.sp, style = Tnum, modifier = Modifier.padding(top = 6.dp),
             )
         }
         if (s.unconverted > 0) {
-            Text("${s.unconverted} 笔外币还没有汇率，没算进去", color = c.warnText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            Text(tr("${s.unconverted} 笔外币还没有汇率，没算进去", "${s.unconverted} foreign-currency items have no rate yet and are left out"), color = c.warnText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
         MdDailyChart(daily, if (isThisMonth) today.dayOfMonth else null, avg, main.currency, Modifier.padding(top = 20.dp))
         if (split.isNotEmpty()) MdCategoryBar(split, Modifier.padding(top = 18.dp))
@@ -187,10 +189,10 @@ private fun MdDailyChart(daily: LongArray, todayIndex: Int?, avg: Long, currency
     val max = (daily.maxOrNull() ?: 0L).coerceAtLeast(1L)
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("每日支出", Modifier.weight(1f), color = c.muted, fontSize = 11.5.sp)
+            Text(tr("每日支出", "Daily spending"), Modifier.weight(1f), color = c.muted, fontSize = 11.5.sp)
             val right = listOfNotNull(
-                "日均 " + Money.format(avg, currency),
-                todayIndex?.let { "今天 " + Money.format(daily[it - 1], currency) },
+                tr("日均 ", "Avg ") + Money.format(avg, currency),
+                todayIndex?.let { tr("今天 ", "Today ") + Money.format(daily[it - 1], currency) },
             ).joinToString(" · ")
             Text(money(right), color = c.muted, fontSize = 11.5.sp, style = Tnum)
         }
@@ -221,9 +223,9 @@ private fun MdDailyChart(daily: LongArray, todayIndex: Int?, avg: Long, currency
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("1日", color = c.faint, fontSize = 10.sp)
-            Text("15日", color = c.faint, fontSize = 10.sp)
-            Text(if (todayIndex != null) "今天" else "${daily.size}日", color = c.faint, fontSize = 10.sp)
+            Text(tr("1日", "1"), color = c.faint, fontSize = 10.sp)
+            Text(tr("15日", "15"), color = c.faint, fontSize = 10.sp)
+            Text(if (todayIndex != null) tr("今天", "Today") else tr("${daily.size}日", "${daily.size}"), color = c.faint, fontSize = 10.sp)
         }
     }
 }
@@ -282,7 +284,7 @@ private fun MdCategoryBar(split: List<CategoryShare>, modifier: Modifier) {
             split.forEachIndexed { i, sh ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(hues[i]))
-                    Text(sh.name, color = c.muted, fontSize = 11.5.sp, modifier = Modifier.padding(start = 5.dp))
+                    Text(app.veksel.catName(sh.name), color = c.muted, fontSize = 11.5.sp, modifier = Modifier.padding(start = 5.dp))
                     Text(sharePercent(sh.amount, total), color = c.text, fontSize = 11.5.sp, style = Tnum,
                         modifier = Modifier.padding(start = 4.dp))
                 }
@@ -291,7 +293,8 @@ private fun MdCategoryBar(split: List<CategoryShare>, modifier: Modifier) {
     }
 }
 
-private val weekdayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private val weekdayNames: List<String> get() = if (app.veksel.Lang.english) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    else listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
 /** 日期组头：大号日期数字 +「今天 · 周三」，右边当天合计 */
 @Composable
@@ -299,8 +302,8 @@ internal fun MdDayHeader(day: LocalDate, today: LocalDate, subtotal: String?) {
     val c = V.colors
     val wd = weekdayNames[day.dayOfWeek.value - 1]
     val rel = when (day) {
-        today -> "今天"
-        today.minusDays(1) -> "昨天"
+        today -> tr("今天", "Today")
+        today.minusDays(1) -> tr("昨天", "Yesterday")
         else -> null
     }
     Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 20.dp, top = 18.dp, bottom = 8.dp)) {

@@ -1,5 +1,7 @@
 package app.veksel.capture
 
+import app.veksel.tr
+
 import android.app.PendingIntent
 import android.app.StatusBarManager
 import android.content.ComponentName
@@ -60,8 +62,8 @@ class QuickRecordTileService : TileService() {
                 context.mainExecutor,
             ) { result ->
                 val msg = when (result) {
-                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已将「记一笔」添加到控制中心"
-                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "「记一笔」已经在控制中心里了"
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> tr("已将「记一笔」添加到控制中心", "Record tile added to Quick Settings")
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> tr("「记一笔」已经在控制中心里了", "The Record tile is already in Quick Settings")
                     else -> null
                 }
                 if (msg != null) Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()

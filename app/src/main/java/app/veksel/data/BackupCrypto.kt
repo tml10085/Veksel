@@ -1,5 +1,7 @@
 package app.veksel.data
 
+import app.veksel.tr
+
 import org.json.JSONException
 import org.json.JSONObject
 import java.security.GeneralSecurityException
@@ -67,10 +69,10 @@ object BackupCrypto {
             val headerText = root.getString("headerText")
             val header = JSONObject(headerText)
             if (header.optInt("v") != VERSION || header.optString("kdf") != KDF) {
-                throw BackupFormatException("这个加密备份来自更新版本的 Veksel，请先升级 app")
+                throw BackupFormatException(tr("这个加密备份来自更新版本的 Veksel，请先升级 app", "This encrypted backup is from a newer Veksel; please update the app first"))
             }
             val iterations = header.getInt("iter")
-            if (iterations !in 10_000..10_000_000) throw BackupFormatException("加密备份的参数不对")
+            if (iterations !in 10_000..10_000_000) throw BackupFormatException(tr("加密备份的参数不对", "Invalid encrypted backup parameters"))
             val cipher = Cipher.getInstance(CIPHER)
             cipher.init(
                 Cipher.DECRYPT_MODE,
@@ -80,13 +82,13 @@ object BackupCrypto {
             cipher.updateAAD(headerText.toByteArray(Charsets.UTF_8))
             return String(cipher.doFinal(unb64(root.getString("data"))), Charsets.UTF_8)
         } catch (_: AEADBadTagException) {
-            throw BackupFormatException("密码不对（或者文件被改动过）")
+            throw BackupFormatException(tr("密码不对（或者文件被改动过）", "Wrong password (or the file was modified)"))
         } catch (e: JSONException) {
-            throw BackupFormatException("加密备份的格式不对：${e.message}")
+            throw BackupFormatException(tr("加密备份的格式不对：${e.message}", "Invalid encrypted backup format: ${e.message}"))
         } catch (e: IllegalArgumentException) {
-            throw BackupFormatException("加密备份的格式不对：${e.message}")
+            throw BackupFormatException(tr("加密备份的格式不对：${e.message}", "Invalid encrypted backup format: ${e.message}"))
         } catch (e: GeneralSecurityException) {
-            throw BackupFormatException("解密失败：${e.message}")
+            throw BackupFormatException(tr("解密失败：${e.message}", "Decryption failed: ${e.message}"))
         }
     }
 

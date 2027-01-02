@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -66,7 +68,7 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navClearance())) {
         item(key = "top") {
-            VTopBar("账户") { VIconButton(VIcons.Plus, "新账户", onClick = onAdd) }
+            VTopBar(tr("账户", "Accounts")) { VIconButton(VIcons.Plus, tr("新账户", "New account"), onClick = onAdd) }
         }
         // 净资产：各币种合计按今天的汇率折成主币种
         val converted = groupTotals.map { (cur, minor) -> cur to rates[cur]?.let { Fx.convertMinor(minor, cur, it, base) } }
@@ -77,23 +79,23 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
         } else if (groups.size > 1) item(key = "networth") {
             VPanel(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("净资产 · 按今天的汇率折合", Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
+                    Text(tr("净资产 · 按今天的汇率折合", "Net worth · at today's rates"), Modifier.weight(1f), color = c.muted, fontSize = 12.sp)
                     HideAmountsToggle()
                 }
                 AmountText(Money.format(total, base), base, c.text, 28.sp, weight = FontWeight.Bold)
-                if (missing > 0) Text("$missing 种币种没有汇率，没算进去", color = c.warnText, fontSize = 12.sp)
+                if (missing > 0) Text(tr("$missing 种币种没有汇率，没算进去", "$missing currencies have no rate and are left out"), color = c.warnText, fontSize = 12.sp)
             }
         }
         if (accounts.isEmpty()) item(key = "empty") {
-            Text("还没有账户。点右上角 + 新建一个。", Modifier.padding(24.dp), color = c.muted, fontSize = 14.sp)
+            Text(tr("还没有账户。点右上角 + 新建一个。", "No accounts yet. Tap + at the top right to add one."), Modifier.padding(24.dp), color = c.muted, fontSize = 14.sp)
         }
         for ((currency, list) in groups) {
             val total = groupTotals.first { it.first == currency }.second
             item(key = "h$currency") {
-                if (hyper) SectionHeader(currency, money("合计 ${Money.format(total, currency)} $currency"))
+                if (hyper) SectionHeader(currency, money(tr("合计 ${Money.format(total, currency)} $currency", "Total ${Money.format(total, currency)} $currency")))
                 else {
                     val approx = converted.firstOrNull { it.first == currency }?.second?.takeIf { currency != base }
-                    MdGroupHeader(currency, money("合计 ${Money.format(total, currency)}" + (approx?.let { " · 约 ${Money.format(it, base)} $base" } ?: "")))
+                    MdGroupHeader(currency, money(tr("合计 ${Money.format(total, currency)}", "Total ${Money.format(total, currency)}") + (approx?.let { tr(" · 约 ${Money.format(it, base)} $base", " · ≈ ${Money.format(it, base)} $base") } ?: "")))
                 }
             }
             item(key = "g$currency") {
@@ -129,7 +131,7 @@ fun AccountsTab(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
                                     }
                                 }
                                 if ((b?.otherCurrencyCount ?: 0) > 0) {
-                                    Text("另有 ${b!!.otherCurrencyCount} 笔外币交易没计入余额：在那笔交易里填「账户实际扣款 / 入账」就会算进来",
+                                    Text(tr("另有 ${b!!.otherCurrencyCount} 笔外币交易没计入余额：在那笔交易里填「账户实际扣款 / 入账」就会算进来", "${b!!.otherCurrencyCount} foreign-currency transactions aren't in the balance yet: fill in the amount the account was actually charged / credited"),
                                         color = c.faint, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }
@@ -158,7 +160,7 @@ private fun MdNetWorth(total: Long, base: String, byCurrency: List<Pair<String, 
     val number = Money.format(total, base)
     Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (multi) "净资产 · 按今天的汇率折合 $base" else "净资产 · $base", color = c.muted, fontSize = 13.sp)
+            Text(if (multi) tr("净资产 · 按今天的汇率折合 $base", "Net worth · in $base at today's rates") else tr("净资产 · $base", "Net worth · $base"), color = c.muted, fontSize = 13.sp)
             HideAmountsToggle(c.faint)
         }
         AmountText(number, null, c.text, if (number.length > 9) 38.sp else 46.sp, weight = FontWeight.Bold)
@@ -190,7 +192,7 @@ private fun MdNetWorth(total: Long, base: String, byCurrency: List<Pair<String, 
                 }
             }
         }
-        if (missing > 0) Text("$missing 种币种没有汇率，没算进去", color = c.warnText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        if (missing > 0) Text(tr("$missing 种币种没有汇率，没算进去", "$missing currencies have no rate and are left out"), color = c.warnText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -222,12 +224,12 @@ private fun MdAccountRow(a: Account, b: AccountBalance?, sources: List<String>, 
         }
         Column(Modifier.weight(1f)) {
             Text(a.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (sources.isEmpty()) "手动记账" else sources.joinToString(" · "), color = c.muted, fontSize = 12.sp,
+            Text(if (sources.isEmpty()) tr("手动记账", "Manual") else sources.joinToString(" · "), color = c.muted, fontSize = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
             if ((b?.otherCurrencyCount ?: 0) > 0) {
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(5.dp).clip(CircleShape).background(c.warnDot))
-                    Text("另有 ${b!!.otherCurrencyCount} 笔外币没算进余额", color = c.faint, fontSize = 11.sp,
+                    Text(tr("另有 ${b!!.otherCurrencyCount} 笔外币没算进余额", "${b!!.otherCurrencyCount} foreign-currency items not in balance"), color = c.faint, fontSize = 11.sp,
                         modifier = Modifier.padding(start = 4.dp))
                 }
             }

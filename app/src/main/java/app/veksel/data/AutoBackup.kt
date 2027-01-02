@@ -1,5 +1,7 @@
 package app.veksel.data
 
+import app.veksel.tr
+
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -38,10 +40,10 @@ class AutoBackup(
     /** 马上备份一份。成功返回 null，失败返回给用户看的原因（也记进状态里）。 */
     suspend fun run(now: Long = System.currentTimeMillis()): String? = mutex.withLock {
         val error = try {
-            val folder = settings.backupFolder.value?.let(Uri::parse) ?: throw BackupError("还没选备份文件夹")
+            val folder = settings.backupFolder.value?.let(Uri::parse) ?: throw BackupError(tr("还没选备份文件夹", "No backup folder chosen yet"))
             val json = repo.exporter.json(now)
             val password = if (vault.hasPassword) {
-                vault.load() ?: throw BackupError("加密密码读不出来了（系统清了密钥），请在备份设置里重新设一次密码")
+                vault.load() ?: throw BackupError(tr("加密密码读不出来了（系统清了密钥），请在备份设置里重新设一次密码", "The encryption password can't be read (the system cleared the key); please set the password again in backup settings"))
             } else null
             val content = if (password != null) {
                 withContext(Dispatchers.Default) {
@@ -58,9 +60,9 @@ class AutoBackup(
         } catch (e: BackupError) {
             e.message
         } catch (_: SecurityException) {
-            "没有这个文件夹的权限了，请重新选择备份文件夹"
+            tr("没有这个文件夹的权限了，请重新选择备份文件夹", "No permission for this folder any more; please choose the backup folder again")
         } catch (e: Exception) {
-            "备份失败：${e.message ?: e.javaClass.simpleName}"
+            tr("备份失败：${e.message ?: e.javaClass.simpleName}", "Backup failed: ${e.message ?: e.javaClass.simpleName}")
         }
         if (error == null) {
             settings.setBackupStatus(AutoBackupStatus(lastAt = now, error = null))
@@ -75,9 +77,9 @@ class AutoBackup(
         val resolver = context.contentResolver
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val doc = DocumentsContract.createDocument(resolver, parent, MIME, name)
-            ?: throw BackupError("没法在备份文件夹里新建文件")
+            ?: throw BackupError(tr("没法在备份文件夹里新建文件", "Can't create a file in the backup folder"))
         try {
-            val out = resolver.openOutputStream(doc, "wt") ?: throw BackupError("没法写入备份文件")
+            val out = resolver.openOutputStream(doc, "wt") ?: throw BackupError(tr("没法写入备份文件", "Can't write the backup file"))
             out.use { it.write(content.toByteArray(Charsets.UTF_8)) }
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(resolver, doc) }
@@ -129,7 +131,7 @@ class AutoBackup(
                 context.contentResolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
                     ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             }.getOrNull()
-            return fromProvider ?: uri.lastPathSegment?.substringAfterLast(':')?.ifBlank { null } ?: "已选文件夹"
+            return fromProvider ?: uri.lastPathSegment?.substringAfterLast(':')?.ifBlank { null } ?: tr("已选文件夹", "Chosen folder")
         }
     }
 }

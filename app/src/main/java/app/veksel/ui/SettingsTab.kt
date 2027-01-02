@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -102,51 +104,51 @@ private fun SetupChecks(status: SetupStatus, connected: Boolean) {
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         StatusRow(
-            "读取通知", status.listenerAccess,
+            tr("读取通知", "Notification access"), status.listenerAccess,
             if (status.listenerAccess) {
-                if (connected) "已连接" else "已授权，但监听服务还没连上（重启手机或把开关关了再开）"
-            } else "没开。如果开关是灰的：先到「应用信息」右上角菜单里点「允许受限制的设置」，再回来开。",
-            "去开启",
+                if (connected) tr("已连接", "Connected") else tr("已授权，但监听服务还没连上（重启手机或把开关关了再开）", "Granted, but the listener isn't connected yet (restart the phone or toggle the switch off and on)")
+            } else tr("没开。如果开关是灰的：先到「应用信息」右上角菜单里点「允许受限制的设置」，再回来开。", "Off. If the switch is greyed out: open App info, tap the top-right menu → Allow restricted settings, then come back and turn it on."),
+            tr("去开启", "Turn on"),
         ) { DeviceStatus.openListenerSettings(context) }
         if (!status.listenerAccess) {
-            OutlinedButton(onClick = { DeviceStatus.openAppDetails(context) }) { Text("打开应用信息") }
+            OutlinedButton(onClick = { DeviceStatus.openAppDetails(context) }) { Text(tr("打开应用信息", "Open app info")) }
         }
 
-        StatusRow("发通知（确认卡）", status.canNotify, if (status.canNotify) "已允许" else "没允许：识别到的交易只会进「待确认」列表", "允许") {
+        StatusRow(tr("发通知（确认卡）", "Notifications (confirmation cards)"), status.canNotify, if (status.canNotify) tr("已允许", "Allowed") else tr("没允许：识别到的交易只会进「待确认」列表", "Not allowed: recognized payments only go to the To confirm list"), tr("允许", "Allow")) {
             if (Build.VERSION.SDK_INT >= 33 && tick < 1) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
             else DeviceStatus.openNotificationSettings(context)
         }
 
         if (status.canNotify) {
             val (ok, text) = when (status.headsUp) {
-                DeviceStatus.Tri.YES -> true to "识别到付款时会在屏幕顶部弹出"
-                DeviceStatus.Tri.NO -> false to "关着：确认通知只会进通知栏，要下拉才看得到。请把「待确认的交易」的重要程度调成紧急/弹出"
-                DeviceStatus.Tri.UNKNOWN -> null to "小米/HyperOS 默认不让第三方 app 弹横幅，也读不到开没开。请在「待确认的交易」里打开「悬浮通知」，想在锁屏上看到也打开「锁屏通知」"
+                DeviceStatus.Tri.YES -> true to tr("识别到付款时会在屏幕顶部弹出", "Pops up at the top of the screen when a payment is recognized")
+                DeviceStatus.Tri.NO -> false to tr("关着：确认通知只会进通知栏，要下拉才看得到。请把「待确认的交易」的重要程度调成紧急/弹出", "Off: confirmation notifications only land in the shade. Set the \"To confirm\" channel to urgent / pop on screen")
+                DeviceStatus.Tri.UNKNOWN -> null to tr("小米/HyperOS 默认不让第三方 app 弹横幅，也读不到开没开。请在「待确认的交易」里打开「悬浮通知」，想在锁屏上看到也打开「锁屏通知」", "Xiaomi/HyperOS blocks banners for third-party apps by default and doesn't say whether they're on. Turn on Floating notifications for the \"To confirm\" channel, and Lock screen notifications if you want them there too")
             }
-            StatusRow("弹出横幅（悬浮通知）", ok, text, "去设置") {
+            StatusRow(tr("弹出横幅（悬浮通知）", "Pop-up banners (floating notifications)"), ok, text, tr("去设置", "Settings")) {
                 DeviceStatus.openChannelSettings(context, ConfirmNotifier.CHANNEL_PENDING)
             }
         }
 
-        StatusRow("不限制后台（电池优化）", status.batteryOk,
-            if (status.batteryOk) "已设置" else "系统可能会在后台杀掉监听。小米手机请在应用信息 → 省电策略里选「无限制」", "去设置") {
+        StatusRow(tr("不限制后台（电池优化）", "Unrestricted background (battery)"), status.batteryOk,
+            if (status.batteryOk) tr("已设置", "Set") else tr("系统可能会在后台杀掉监听。小米手机请在应用信息 → 省电策略里选「无限制」", "The system may kill the listener in the background. On Xiaomi, set App info → Battery saver to No restrictions"), tr("去设置", "Settings")) {
             if (DeviceStatus.isXiaomi()) DeviceStatus.openAppDetails(context) else DeviceStatus.openBatterySettings(context)
         }
 
         if (DeviceStatus.isXiaomi()) {
             val (ok, text) = when (status.autostart) {
-                DeviceStatus.Tri.YES -> true to "已允许"
-                DeviceStatus.Tri.NO -> false to "没允许：开机后不会自动恢复监听"
-                DeviceStatus.Tri.UNKNOWN -> null to "读不到状态，请手动确认已打开"
+                DeviceStatus.Tri.YES -> true to tr("已允许", "Allowed")
+                DeviceStatus.Tri.NO -> false to tr("没允许：开机后不会自动恢复监听", "Not allowed: listening won't resume after a reboot")
+                DeviceStatus.Tri.UNKNOWN -> null to tr("读不到状态，请手动确认已打开", "Can't read the state; please check it's on")
             }
-            StatusRow("自启动（小米）", ok, text, "去设置") { DeviceStatus.openAutostartSettings(context) }
+            StatusRow(tr("自启动（小米）", "Autostart (Xiaomi)"), ok, text, tr("去设置", "Settings")) { DeviceStatus.openAutostartSettings(context) }
         }
 
         val connectedAt = repo.settings.listenerConnectedAt
         val lastCapture = repo.settings.lastCaptureAt
         Text(
-            "监听最后一次连上：" + (if (connectedAt > 0) Fmt.full(connectedAt) else "从未") +
-                "\n最后收到付款类通知：" + (if (lastCapture > 0) Fmt.full(lastCapture) else "从未"),
+            tr("监听最后一次连上：", "Listener last connected: ") + (if (connectedAt > 0) Fmt.full(connectedAt) else tr("从未", "never")) +
+                tr("\n最后收到付款类通知：", "\nLast payment notification: ") + (if (lastCapture > 0) Fmt.full(lastCapture) else tr("从未", "never")),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -164,7 +166,7 @@ private fun SettingsList(onDebug: () -> Unit, onFx: () -> Unit, onCategories: ()
     val supported = repo.rules.sources.count { it.patterns.isNotEmpty() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        VTopBar("我的")
+        VTopBar(tr("我的", "Me"))
         MdStatusHeader(status, connected, supported, repo.settings.lastCaptureAt, expanded) { toggled = !toggled }
         if (expanded) {
             VCard(Modifier.padding(top = 10.dp)) {
@@ -176,7 +178,7 @@ private fun SettingsList(onDebug: () -> Unit, onFx: () -> Unit, onCategories: ()
         ExportCard()
         MdMiscGroup(onDebug)
         Text(
-            "Veksel ${BuildConfig.VERSION_NAME} · 账单只存在本机" + if (fxOnline) "，联网只取汇率和检查更新" else "，联网只检查更新",
+            tr("Veksel ${BuildConfig.VERSION_NAME} · 账单只存在本机", "Veksel ${BuildConfig.VERSION_NAME} · entries stay on this phone") + if (fxOnline) tr("，联网只取汇率和检查更新", "; online only for rates and update checks") else tr("，联网只检查更新", "; online only for update checks"),
             color = V.colors.faint, fontSize = 11.5.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = navClearance()),
         )

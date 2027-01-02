@@ -1,5 +1,7 @@
 package app.veksel.capture
 
+import app.veksel.tr
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -25,8 +27,8 @@ class ConfirmNotifier(private val context: Context) {
     fun createChannel() {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_PENDING, "待确认的交易", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "识别到付款通知后，请你确认是否记账"
+            NotificationChannel(CHANNEL_PENDING, tr("待确认的交易", "To confirm"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("识别到付款通知后，请你确认是否记账", "Asks you to confirm each recognized payment")
                 setShowBadge(true)
             }
         )
@@ -42,19 +44,19 @@ class ConfirmNotifier(private val context: Context) {
         val repo = context.vekselApp.repo
         val account = repo.defaultAccountFor(p)
         val category = repo.defaultCategoryFor(p)
-        val sign = if (p.kind == TxKind.EXPENSE) "支出" else "收入"
-        val guessed = if (p.needsReview) "（没认出来，请核对）" else ""
+        val sign = if (p.kind == TxKind.EXPENSE) tr("支出", "expense") else tr("收入", "income")
+        val guessed = if (p.needsReview) tr("（没认出来，请核对）", " (not recognized, please check)") else ""
         val title = "${repo.rules.sourceName(p.sourceId)} $sign ${Money.format(p.amountMinor, p.currency)} ${p.currency}$guessed"
         val lines = buildList {
-            if (p.needsReview) add("规则没认出这条通知，金额是从原文里找的，请点「修改」核对")
+            if (p.needsReview) add(tr("规则没认出这条通知，金额是从原文里找的，请点「修改」核对", "No rule matched this notification; the amount was picked from the text. Tap Edit to check"))
             p.merchant?.let { add(it) }
             val target = when {
-                account != null -> "记到：${account.name}" + (category?.let { " · ${it.name}" } ?: "")
-                p.card != null -> "新卡 ${p.card}：请点「修改」选一次账户，以后自动记住"
-                else -> "没有绑定这个来源的账户，请点「修改」选择"
+                account != null -> tr("记到：${account.name}", "To: ${account.name}") + (category?.let { " · ${app.veksel.catName(it.name)}" } ?: "")
+                p.card != null -> tr("新卡 ${p.card}：请点「修改」选一次账户，以后自动记住", "New card ${p.card}: tap Edit and pick an account once; it's remembered after that")
+                else -> tr("没有绑定这个来源的账户，请点「修改」选择", "No account is linked to this source; tap Edit to pick one")
             }
             add(target)
-            if (p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null) add("⚠ 可能和另一笔重复")
+            if (p.possibleDuplicateTxId != null || p.possibleDuplicatePendingId != null) add(tr("⚠ 可能和另一笔重复", "⚠ Possible duplicate"))
         }
 
         val edit = activityIntent(p.id, REQ_EDIT)
@@ -70,9 +72,9 @@ class ConfirmNotifier(private val context: Context) {
             .setWhen(p.occurredAt)
             .setShowWhen(true)
 
-        if (account != null && !p.needsReview) builder.addAction(0, "记一笔", broadcast(p.id, ACTION_CONFIRM, REQ_CONFIRM))
-        builder.addAction(0, "修改", edit)
-        builder.addAction(0, "忽略", broadcast(p.id, ACTION_DISMISS, REQ_DISMISS))
+        if (account != null && !p.needsReview) builder.addAction(0, tr("记一笔", "Record"), broadcast(p.id, ACTION_CONFIRM, REQ_CONFIRM))
+        builder.addAction(0, tr("修改", "Edit"), edit)
+        builder.addAction(0, tr("忽略", "Ignore"), broadcast(p.id, ACTION_DISMISS, REQ_DISMISS))
 
         try {
             NotificationManagerCompat.from(context).notify(notificationId(p.id), builder.build())

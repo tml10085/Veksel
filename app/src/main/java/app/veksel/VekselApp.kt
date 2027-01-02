@@ -16,6 +16,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class VekselApp : Application() {
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Lang.refresh(this) // 系统语言变了
+    }
+
     /** 跟着进程走的协程作用域：通知监听、通知按钮这些后台工作用它 */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -34,6 +39,7 @@ class VekselApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Lang.refresh(this)
         notifier.createChannel()
         appScope.launch {
             repo.seedIfEmpty()

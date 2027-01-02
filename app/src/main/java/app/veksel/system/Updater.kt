@@ -1,5 +1,7 @@
 package app.veksel.system
 
+import app.veksel.tr
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -104,8 +106,8 @@ class Updater(
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             val code = conn.responseCode
-            if (code == 403 || code == 429) throw IOException("GitHub 暂时限制了查询次数，过一会儿再试")
-            if (code !in 200..299) throw IOException("GitHub 返回 HTTP $code")
+            if (code == 403 || code == 429) throw IOException(tr("GitHub 暂时限制了查询次数，过一会儿再试", "GitHub is rate-limiting requests; try again in a while"))
+            if (code !in 200..299) throw IOException(tr("GitHub 返回 HTTP $code", "GitHub returned HTTP $code"))
             return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             conn.disconnect()
@@ -137,7 +139,7 @@ class Updater(
             conn.instanceFollowRedirects = true
             conn.setRequestProperty("User-Agent", "Veksel")
             val code = conn.responseCode
-            if (code !in 200..299) throw IOException("下载失败：HTTP $code")
+            if (code !in 200..299) throw IOException(tr("下载失败：HTTP $code", "Download failed: HTTP $code"))
             val total = conn.contentLengthLong.takeIf { it > 0 } ?: r.apkSize.takeIf { it > 0 }
             var done = 0L
             var lastShown = -1
@@ -162,18 +164,18 @@ class Updater(
             conn.disconnect()
         }
         if (r.apkSize > 0 && part.length() != r.apkSize) {
-            part.delete(); throw IOException("下载不完整，请重试")
+            part.delete(); throw IOException(tr("下载不完整，请重试", "Download incomplete, please retry"))
         }
         val sha = digest.digest().joinToString("") { "%02x".format(it) }
         if (r.sha256 != null && sha != r.sha256) {
-            part.delete(); throw IOException("校验没通过（SHA-256 不一致），文件已删除")
+            part.delete(); throw IOException(tr("校验没通过（SHA-256 不一致），文件已删除", "Checksum mismatch (SHA-256); the file was deleted"))
         }
         @Suppress("DEPRECATION")
         val info = context.packageManager.getPackageArchiveInfo(part.path, 0)
         if (info == null || info.packageName != context.packageName) {
-            part.delete(); throw IOException("下载的不是 Veksel 的安装包，文件已删除")
+            part.delete(); throw IOException(tr("下载的不是 Veksel 的安装包，文件已删除", "The download isn't a Veksel package; it was deleted"))
         }
-        if (!part.renameTo(target)) throw IOException("保存安装包失败")
+        if (!part.renameTo(target)) throw IOException(tr("保存安装包失败", "Couldn't save the package"))
         return target
     }
 

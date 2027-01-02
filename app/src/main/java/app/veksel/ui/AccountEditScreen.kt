@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -100,9 +102,9 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
         val cur = currency.trim().uppercase()
         val init = AmountParser.parse(initial.ifBlank { "0" })?.let { Money.toMinor(it, cur) }
         error = when {
-            name.isBlank() -> "请填写名称"
-            !Money.isKnownCurrency(cur) -> "币种代码不对（例如 DKK、CNY）"
-            init == null -> "初始余额格式不对"
+            name.isBlank() -> tr("请填写名称", "Please enter a name")
+            !Money.isKnownCurrency(cur) -> tr("币种代码不对（例如 DKK、CNY）", "Unknown currency code (e.g. DKK, CNY)")
+            init == null -> tr("初始余额格式不对", "Opening balance isn't a valid amount")
             else -> null
         }
         if (error != null || init == null) return
@@ -112,7 +114,7 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
         scope.launch {
             when (repo.saveAccount(a)) {
                 is Repository.AccountSaveResult.Saved -> onDone()
-                Repository.AccountSaveResult.CurrencyLocked -> error = "这个账户已经有交易，币种不能再改"
+                Repository.AccountSaveResult.CurrencyLocked -> error = tr("这个账户已经有交易，币种不能再改", "This account has transactions; its currency can't change")
             }
         }
     }
@@ -121,54 +123,54 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
         val c = V.colors
         val selected = sources.split(',').filter { it.isNotBlank() }.toSet()
         Column(Modifier.fillMaxSize().background(c.bg).imePadding().verticalScroll(rememberScrollState())) {
-            VBackBar(if (id == 0L) "新账户" else "编辑账户", onDone) {
-                if (original != null) VIconButton(VIcons.Trash, "删除账户") { confirmRemove = true }
+            VBackBar(if (id == 0L) tr("新账户", "New account") else tr("编辑账户", "Edit account"), onDone) {
+                if (original != null) VIconButton(VIcons.Trash, tr("删除账户", "Delete account")) { confirmRemove = true }
             }
-            MdGroupTitle("基本")
+            MdGroupTitle(tr("基本", "Basics"))
             MdGroup {
-                MdFieldRow("名称", name, { name = it; error = null }, "比如 Revolut、支付宝")
+                MdFieldRow(tr("名称", "Name"), name, { name = it; error = null }, tr("比如 Revolut、支付宝", "e.g. Revolut, Alipay"))
                 MdPlainDivider()
                 MdFieldRow(
-                    "币种", currency, { currency = it.uppercase().take(3); error = null }, "DKK",
-                    enabled = !currencyLocked, sub = if (currencyLocked) "已经有交易，不能再改" else null,
+                    tr("币种", "Currency"), currency, { currency = it.uppercase().take(3); error = null }, "DKK",
+                    enabled = !currencyLocked, sub = if (currencyLocked) tr("已经有交易，不能再改", "Has transactions, can't change") else null,
                 )
                 MdPlainDivider()
-                MdFieldRow("初始余额", initial, { initial = it; error = null }, "0", keyboard = KeyboardType.Decimal)
+                MdFieldRow(tr("初始余额", "Opening balance"), initial, { initial = it; error = null }, "0", keyboard = KeyboardType.Decimal)
             }
 
             val acc = original
             if (acc != null && balance != null) {
-                MdGroupTitle("余额")
+                MdGroupTitle(tr("余额", "Balance"))
                 MdGroup {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Veksel 算出来的余额", color = c.muted, fontSize = 12.sp)
+                            Text(tr("Veksel 算出来的余额", "Balance calculated by Veksel"), color = c.muted, fontSize = 12.sp)
                             AmountText(Money.format(balance, acc.currency), acc.currency, c.text, 20.sp, weight = FontWeight.SemiBold)
                         }
-                        TextButton(onClick = { calibrate = true }) { Text("校准余额", color = c.text) }
+                        TextButton(onClick = { calibrate = true }) { Text(tr("校准余额", "Adjust balance"), color = c.text) }
                     }
                 }
-                Text("和银行 app 对不上时，填实际余额，差额记一笔「余额调整」", color = c.muted, fontSize = 12.sp,
+                Text(tr("和银行 app 对不上时，填实际余额，差额记一笔「余额调整」", "If it doesn't match your bank app, enter the real balance; the difference is recorded as a balance adjustment"), color = c.muted, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp))
             }
 
-            MdGroupTitle("自动记账来源")
+            MdGroupTitle(tr("自动记账来源", "Auto-record sources"))
             MdGroup {
                 repo.rules.sources.forEachIndexed { i, s ->
                     if (i > 0) MdPlainDivider()
-                    MdCheckRow(s.name, s.id in selected) {
+                    MdCheckRow(app.veksel.sourceLabel(s.name), s.id in selected) {
                         sources = (if (s.id in selected) selected - s.id else selected + s.id).sorted().joinToString(",")
                     }
                 }
             }
-            Text("识别到这些 app 的付款时，默认记到这个账户", color = c.muted, fontSize = 12.sp,
+            Text(tr("识别到这些 app 的付款时，默认记到这个账户", "Payments recognized from these apps go to this account by default"), color = c.muted, fontSize = 12.sp,
                 modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp))
 
             if (id != 0L) {
                 val cards by remember(id) { repo.observeCardsFor(id) }.collectAsState(initial = emptyList())
                 if (cards.isNotEmpty()) {
-                    MdGroupTitle("记住的卡")
+                    MdGroupTitle(tr("记住的卡", "Remembered cards"))
                     MdGroup {
                         cards.forEachIndexed { i, card ->
                             if (i > 0) MdPlainDivider()
@@ -176,11 +178,11 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("${repo.rules.sourceName(card.sourceId)} · ${card.card}", Modifier.weight(1f),
                                     color = c.text, fontSize = 15.sp, style = Tnum)
-                                TextButton(onClick = { scope.launch { repo.forgetCard(card.id) } }) { Text("解除", color = c.muted) }
+                                TextButton(onClick = { scope.launch { repo.forgetCard(card.id) } }) { Text(tr("解除", "Remove"), color = c.muted) }
                             }
                         }
                     }
-                    Text("这些卡的付款会自动记到这个账户", color = c.muted, fontSize = 12.sp,
+                    Text(tr("这些卡的付款会自动记到这个账户", "Payments with these cards go to this account automatically"), color = c.muted, fontSize = 12.sp,
                         modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp))
                 }
             }
@@ -192,37 +194,37 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
             Button(
                 onClick = { save() }, enabled = loaded, shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = subPageBottom()).height(52.dp),
-            ) { Text("保存", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text(tr("保存", "Save"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
     } else Scaffold(topBar = {
         TopAppBar(
-            title = { Text(if (id == 0L) "新账户" else "编辑账户") },
-            navigationIcon = { IconButton(onClick = onDone) { Icon(VIcons.ChevronLeft, "返回", Modifier.size(22.dp)) } },
-            actions = { if (original != null) IconButton(onClick = { confirmRemove = true }) { Icon(Icons.Default.Delete, "删除") } },
+            title = { Text(if (id == 0L) tr("新账户", "New account") else tr("编辑账户", "Edit account")) },
+            navigationIcon = { IconButton(onClick = onDone) { Icon(VIcons.ChevronLeft, tr("返回", "Back"), Modifier.size(22.dp)) } },
+            actions = { if (original != null) IconButton(onClick = { confirmRemove = true }) { Icon(Icons.Default.Delete, tr("删除", "Delete")) } },
         )
     }) { padding ->
         Column(
             Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(name, { name = it; error = null }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(name, { name = it; error = null }, label = { Text(tr("名称", "Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(
                 currency, { currency = it.uppercase().take(3); error = null },
-                label = { Text("币种") }, singleLine = true, enabled = !currencyLocked, modifier = Modifier.fillMaxWidth(),
-                supportingText = { if (currencyLocked) Text("这个账户已经有交易，币种不能再改") },
+                label = { Text(tr("币种", "Currency")) }, singleLine = true, enabled = !currencyLocked, modifier = Modifier.fillMaxWidth(),
+                supportingText = { if (currencyLocked) Text(tr("这个账户已经有交易，币种不能再改", "This account has transactions; its currency can't change")) },
             )
             OutlinedTextField(
-                initial, { initial = it; error = null }, label = { Text("初始余额") }, singleLine = true,
+                initial, { initial = it; error = null }, label = { Text(tr("初始余额", "Opening balance")) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
             )
-            Text("通知来源：识别到这些 app 的付款时，默认记到这个账户", style = MaterialTheme.typography.bodyMedium)
+            Text(tr("通知来源：识别到这些 app 的付款时，默认记到这个账户", "Notification sources: payments recognized from these apps go to this account by default"), style = MaterialTheme.typography.bodyMedium)
             val selected = sources.split(',').filter { it.isNotBlank() }.toSet()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repo.rules.sources.forEach { s ->
                     FilterChip(
                         selected = s.id in selected,
                         onClick = { sources = (if (s.id in selected) selected - s.id else selected + s.id).sorted().joinToString(",") },
-                        label = { Text(s.name) },
+                        label = { Text(app.veksel.sourceLabel(s.name)) },
                     )
                 }
             }
@@ -230,26 +232,26 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
             if (acc != null && balance != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("现在的余额", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("现在的余额", "Current balance"), style = MaterialTheme.typography.bodyMedium)
                         Text(Fmt.amount(balance, acc.currency), style = MaterialTheme.typography.titleMedium)
                     }
-                    TextButton(onClick = { calibrate = true }) { Text("校准余额") }
+                    TextButton(onClick = { calibrate = true }) { Text(tr("校准余额", "Adjust balance")) }
                 }
             }
             if (id != 0L) {
                 val cards by remember(id) { repo.observeCardsFor(id) }.collectAsState(initial = emptyList())
                 if (cards.isNotEmpty()) {
-                    Text("记住的卡：这些卡的付款会自动记到这个账户", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("记住的卡：这些卡的付款会自动记到这个账户", "Remembered cards: payments with these cards go to this account automatically"), style = MaterialTheme.typography.bodyMedium)
                     cards.forEach { c ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("${repo.rules.sourceName(c.sourceId)} · ${c.card}", Modifier.weight(1f))
-                            TextButton(onClick = { scope.launch { repo.forgetCard(c.id) } }) { Text("解除") }
+                            TextButton(onClick = { scope.launch { repo.forgetCard(c.id) } }) { Text(tr("解除", "Remove")) }
                         }
                     }
                 }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(enabled = loaded, modifier = Modifier.fillMaxWidth(), onClick = { save() }) { Text("保存") }
+            Button(enabled = loaded, modifier = Modifier.fillMaxWidth(), onClick = { save() }) { Text(tr("保存", "Save")) }
         }
     }
 
@@ -264,7 +266,7 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
                 scope.launch {
                     val diff = repo.adjustBalance(acc.id, actual)
                     Toast.makeText(context,
-                        if (diff == null) "余额已经对上了" else "已校准：记了一笔余额调整 " + Fmt.signed(TxKind.ADJUST, diff, acc.currency),
+                        if (diff == null) tr("余额已经对上了", "Balance already matches") else tr("已校准：记了一笔余额调整 ", "Adjusted: recorded a balance adjustment of ") + Fmt.signed(TxKind.ADJUST, diff, acc.currency),
                         Toast.LENGTH_SHORT).show()
                 }
             },
@@ -274,15 +276,15 @@ fun AccountEditScreen(id: Long, onDone: () -> Unit) {
     if (confirmRemove) {
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
-            title = { Text("删除账户？") },
-            text = { Text("没有交易的账户会直接删除；有交易的账户会隐藏起来，交易保留。") },
+            title = { Text(tr("删除账户？", "Delete account?")) },
+            text = { Text(tr("没有交易的账户会直接删除；有交易的账户会隐藏起来，交易保留。", "An account without transactions is deleted; one with transactions is hidden and its transactions are kept.")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false
                     original?.let { scope.launch { repo.removeAccount(it); onDone() } }
-                }) { Text("删除") }
+                }) { Text(tr("删除", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(tr("取消", "Cancel")) } },
         )
     }
 }
@@ -355,26 +357,26 @@ private fun CalibrateDialog(currency: String, current: Long, onDismiss: () -> Un
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("校准余额") },
+        title = { Text(tr("校准余额", "Adjust balance")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Veksel 算出来是 ${Fmt.amount(current, currency)}。填上银行 app 里看到的实际余额，差额会记一笔「余额调整」，不算支出或收入，以前的账不动。",
+                Text(tr("Veksel 算出来是 ${Fmt.amount(current, currency)}。填上银行 app 里看到的实际余额，差额会记一笔「余额调整」，不算支出或收入，以前的账不动。", "Veksel calculates ${Fmt.amount(current, currency)}. Enter the real balance from your bank app; the difference is recorded as a balance adjustment — not spending or income — and past entries stay as they are."),
                     style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
-                    text, { text = it }, label = { Text("实际余额（$currency）") }, singleLine = true,
+                    text, { text = it }, label = { Text(tr("实际余额（$currency）", "Actual balance ($currency)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = text.isNotBlank() && actual == null,
                     supportingText = {
                         when {
                             text.isBlank() -> {}
-                            actual == null -> Text("金额格式不对")
-                            else -> Text("差额 " + Fmt.signed(TxKind.ADJUST, actual - current, currency))
+                            actual == null -> Text(tr("金额格式不对", "Not a valid amount"))
+                            else -> Text(tr("差额 ", "Difference ") + Fmt.signed(TxKind.ADJUST, actual - current, currency))
                         }
                     },
                 )
             }
         },
-        confirmButton = { TextButton(enabled = actual != null, onClick = { actual?.let(onSave) }) { Text("校准") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = { TextButton(enabled = actual != null, onClick = { actual?.let(onSave) }) { Text(tr("校准", "Adjust")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }

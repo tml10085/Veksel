@@ -1,5 +1,7 @@
 package app.veksel.ui
 
+import app.veksel.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
@@ -93,10 +95,10 @@ fun TransactionsTab(
     ) {
         item(key = "top") {
             if (hyper) {
-                VTopBar(title = "账单", subtitle = "${month.year} 年 ${month.monthValue} 月") {
-                    VIconButton(VIcons.Chart, "统计", onClick = onReport)
-                    VIconButton(VIcons.ChevronLeft, "上个月", onClick = prev)
-                    VIconButton(VIcons.ChevronRight, "下个月", enabled = canNext, onClick = next)
+                VTopBar(title = tr("账单", "Bills"), subtitle = tr("${month.year} 年 ${month.monthValue} 月", "${Fmt.monthName(month.monthValue)} ${month.year}")) {
+                    VIconButton(VIcons.Chart, tr("统计", "Stats"), onClick = onReport)
+                    VIconButton(VIcons.ChevronLeft, tr("上个月", "Previous month"), onClick = prev)
+                    VIconButton(VIcons.ChevronRight, tr("下个月", "Next month"), enabled = canNext, onClick = next)
                 }
             } else {
                 MdMonthBar(month, thisMonth, onPick = { month = if (it > thisMonth) thisMonth else it }, onReport = onReport)
@@ -114,23 +116,23 @@ fun TransactionsTab(
 
         if (!status.allGood) item(key = "setup") {
             Notice(
-                text = "还有 ${status.missing} 项设置没完成，自动记账可能收不到通知",
+                text = tr("还有 ${status.missing} 项设置没完成，自动记账可能收不到通知", "${status.missing} setup items are unfinished; auto-recording may miss notifications"),
                 bg = Color(0xFFC2412D).copy(alpha = if (c.dark) 0.25f else 0.10f),
-                actions = listOf("去设置" to onSetup),
+                actions = listOf(tr("去设置", "Fix") to onSetup),
             )
         }
 
         // reminderTick 变了就重新判断（点了「过几天再说」）
         if (reminderTick >= 0 && exportReminderDue(repo.settings, anyTx.size)) item(key = "export-reminder") {
             Notice(
-                text = "该备份了：${lastExportText(repo.settings.lastExportAt)}。数据只存在这台手机上。",
+                text = tr("该备份了：${lastExportText(repo.settings.lastExportAt)}。数据只存在这台手机上。", "Time for a backup: ${lastExportText(repo.settings.lastExportAt)}. Your data lives only on this phone."),
                 bg = c.primarySoft,
                 actions = listOf(
-                    "过几天再说" to {
+                    tr("过几天再说", "Later") to {
                         repo.settings.exportReminderSnoozedUntil = System.currentTimeMillis() + EXPORT_SNOOZE_MILLIS
                         reminderTick++
                     },
-                    "去导出" to onSetup,
+                    tr("去导出", "Export") to onSetup,
                 ),
             )
         }
@@ -138,8 +140,8 @@ fun TransactionsTab(
         val list = rows ?: return@LazyColumn
         if (list.isEmpty()) item(key = "empty") {
             Text(
-                if (month == thisMonth) "这个月还没有记录。\n点右下角「记一笔」，或者下拉控制中心点「记一笔」磁贴。"
-                else "这个月没有记录。",
+                if (month == thisMonth) tr("这个月还没有记录。\n点右下角「记一笔」，或者下拉控制中心点「记一笔」磁贴。", "Nothing recorded this month yet.\nTap Record at the bottom right, or the Record tile in Quick Settings.")
+                else tr("这个月没有记录。", "Nothing recorded this month."),
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
                 color = c.muted, fontSize = 14.sp, lineHeight = 22.sp,
             )
@@ -164,16 +166,17 @@ fun TransactionsTab(
     }
 }
 
-private val weekdays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private val weekdays: List<String> get() = if (app.veksel.Lang.english) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    else listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
 /** MD：「今天 · 12月29日 周二」；HyperOS：「今天」/「12月27日 周日」 */
 private fun dayLabel(day: LocalDate, today: LocalDate, hyper: Boolean): String {
     val wd = weekdays[day.dayOfWeek.value - 1]
-    val date = if (day.year == today.year) "${day.monthValue}月${day.dayOfMonth}日 $wd"
-    else "${day.year}年${day.monthValue}月${day.dayOfMonth}日 $wd"
+    val date = if (day.year == today.year) tr("${day.monthValue}月${day.dayOfMonth}日 $wd", "$wd, ${Fmt.monthName(day.monthValue)} ${day.dayOfMonth}")
+    else tr("${day.year}年${day.monthValue}月${day.dayOfMonth}日 $wd", "$wd, ${Fmt.monthName(day.monthValue)} ${day.dayOfMonth}, ${day.year}")
     val rel = when (day) {
-        today -> "今天"
-        today.minusDays(1) -> "昨天"
+        today -> tr("今天", "Today")
+        today.minusDays(1) -> tr("昨天", "Yesterday")
         else -> null
     }
     return when {
@@ -254,7 +257,7 @@ internal fun signedBalance(minor: Long, currency: String): String =
 internal val TX_DIVIDER_INSET = 72.dp
 
 /** 汇总卡上币种代码后面的中文名，没有的就只显示代码 */
-private val currencyNames = mapOf(
+private val currencyNames: Map<String, String> get() = if (app.veksel.Lang.english) emptyMap() else mapOf(
     "DKK" to "克朗", "CNY" to "人民币", "EUR" to "欧元", "SEK" to "瑞典克朗", "NOK" to "挪威克朗",
     "USD" to "美元", "GBP" to "英镑", "JPY" to "日元", "HKD" to "港币", "CHF" to "瑞士法郎",
 )
@@ -312,7 +315,7 @@ private fun SummaryTiles(s: SummaryData, rows: List<TransactionRow>?, month: Yea
             HeroCard(s, split, hero, onClick, Modifier.weight(1.35f).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (foreign.isNotEmpty()) {
-                    SideTile("外币支出", Modifier.weight(1f)) {
+                    SideTile(tr("外币支出", "Foreign spending"), Modifier.weight(1f)) {
                         foreign.take(2).forEach { t ->
                             Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.Bottom) {
                                 Text(money(Money.format(t.expense, t.currency)), Modifier.weight(1f), color = c.text,
@@ -323,14 +326,14 @@ private fun SummaryTiles(s: SummaryData, rows: List<TransactionRow>?, month: Yea
                         }
                     }
                 } else {
-                    SideTile("日均支出", Modifier.weight(1f)) {
+                    SideTile(tr("日均支出", "Daily average"), Modifier.weight(1f)) {
                         Text(money(Money.format(main.expense / daysCounted.coerceAtLeast(1), main.currency)), color = c.text,
                             fontSize = 17.sp, fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1,
                             modifier = Modifier.padding(top = 6.dp))
-                        Text("共 $daysCounted 天", color = c.faint, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                        Text(tr("共 $daysCounted 天", "over $daysCounted days"), color = c.faint, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
-                SideTile("本月收入", Modifier.weight(1f)) {
+                SideTile(tr("本月收入", "Income this month"), Modifier.weight(1f)) {
                     Text(money(signedBalance(main.income, main.currency)), color = c.income, fontSize = 17.sp,
                         fontWeight = FontWeight.Bold, style = Tnum, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                 }
@@ -351,7 +354,7 @@ private fun HeroCard(s: SummaryData, split: List<Pair<String, Long>>, hero: Colo
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (s.converted) "本月支出 · 折算" else "本月支出", Modifier.weight(1f), color = on.copy(alpha = 0.8f), fontSize = 12.sp)
+            Text(if (s.converted) tr("本月支出 · 折算", "Spent this month · converted") else tr("本月支出", "Spent this month"), Modifier.weight(1f), color = on.copy(alpha = 0.8f), fontSize = 12.sp)
             HideAmountsToggle(on.copy(alpha = 0.8f))
         }
         AmountText(number, null, on, if (number.length > 9) 26.sp else 32.sp, Modifier.padding(top = 2.dp), weight = FontWeight.Bold)
@@ -359,13 +362,13 @@ private fun HeroCard(s: SummaryData, split: List<Pair<String, Long>>, hero: Colo
         Text(if (name != null) "${main.currency} · $name" else main.currency, color = on.copy(alpha = 0.8f), fontSize = 12.sp,
             modifier = Modifier.padding(top = 2.dp))
         if (s.unconverted > 0) {
-            Text("${s.unconverted} 笔外币还没有汇率，没算进去", color = on.copy(alpha = 0.85f), fontSize = 11.sp,
+            Text(tr("${s.unconverted} 笔外币还没有汇率，没算进去", "${s.unconverted} foreign-currency items have no rate yet and are left out"), color = on.copy(alpha = 0.85f), fontSize = 11.sp,
                 modifier = Modifier.padding(top = 4.dp, end = 8.dp))
         }
         Spacer(Modifier.weight(1f))
         if (split.size > 1) {
             // 前三种单列，剩下的合成「其他」；颜色是白色的四个深浅
-            val parts = if (split.size > 4) split.take(3) + ("其他" to split.drop(3).sumOf { it.second }) else split
+            val parts = if (split.size > 4) split.take(3) + (tr("其他", "Other") to split.drop(3).sumOf { it.second }) else split
             val total = parts.sumOf { it.second }.coerceAtLeast(1L)
             val shades = listOf(1f, 0.6f, 0.38f, 0.22f)
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -406,10 +409,10 @@ private fun DailyBars(daily: LongArray, todayIndex: Int?, avg: Long, currency: S
     val c = V.colors
     val idle = c.text.copy(alpha = if (c.dark) 0.18f else 0.12f)
     val future = c.text.copy(alpha = 0.06f)
-    val right = if (todayIndex != null) "今天 " + Money.format(daily[todayIndex - 1], currency) else "日均 " + Money.format(avg, currency)
+    val right = if (todayIndex != null) tr("今天 ", "Today ") + Money.format(daily[todayIndex - 1], currency) else tr("日均 ", "Avg ") + Money.format(avg, currency)
     Column(Modifier.fillMaxWidth().vSurface(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row {
-            Text("每日支出", Modifier.weight(1f), color = c.muted, fontSize = 11.sp)
+            Text(tr("每日支出", "Daily spending"), Modifier.weight(1f), color = c.muted, fontSize = 11.sp)
             Text(money(right), color = c.muted, fontSize = 11.sp, style = Tnum)
         }
         Canvas(Modifier.fillMaxWidth().padding(top = 8.dp).height(34.dp)) {
@@ -447,7 +450,7 @@ private fun PendingBanner(count: Int, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(c.warnDot))
-        Text("$count 笔待确认", Modifier.weight(1f).padding(start = 10.dp), color = c.warnText, fontSize = 14.sp,
+        Text(tr("$count 笔待确认", "$count to confirm"), Modifier.weight(1f).padding(start = 10.dp), color = c.warnText, fontSize = 14.sp,
             fontWeight = if (hyper) FontWeight.Normal else FontWeight.SemiBold)
         Text("›", color = c.muted, fontSize = 16.sp)
     }
@@ -477,20 +480,20 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
     val transferRoute = if (r.kind == TxKind.TRANSFER) "${r.accountName} → ${r.toAccountName ?: "?"}" else null
     val title = when (r.kind) {
         TxKind.TRANSFER -> r.merchant ?: transferRoute!!
-        TxKind.EXPENSE -> r.merchant ?: r.categoryName ?: "支出"
-        TxKind.INCOME -> r.merchant ?: r.categoryName ?: "收入"
-        TxKind.ADJUST -> "余额调整"
+        TxKind.EXPENSE -> r.merchant ?: app.veksel.catName(r.categoryName) ?: tr("支出", "Expense")
+        TxKind.INCOME -> r.merchant ?: app.veksel.catName(r.categoryName) ?: tr("收入", "Income")
+        TxKind.ADJUST -> tr("余额调整", "Balance adjustment")
     }
     val originTag = when (r.origin) {
-        TxOrigin.SCREENSHOT_OCR -> "截图"
-        TxOrigin.IMPORT -> "导入"
-        TxOrigin.RECURRING -> "周期"
+        TxOrigin.SCREENSHOT_OCR -> tr("截图", "Screenshot")
+        TxOrigin.IMPORT -> tr("导入", "Imported")
+        TxOrigin.RECURRING -> tr("周期", "Recurring")
         else -> null
     }
     val where = if (r.kind == TxKind.TRANSFER) transferRoute.takeIf { r.merchant != null } else r.accountName
-    val category = r.categoryName.takeIf { r.kind.isFlow && r.merchant != null }
+    val category = app.veksel.catName(r.categoryName).takeIf { r.kind.isFlow && r.merchant != null }
     // 冲减用的收入：标出冲减的是哪笔，不算收入
-    val offsetTag = if (r.offsetOfId != null) "冲减 " + (r.offsetTargetName ?: "一笔支出") else null
+    val offsetTag = if (r.offsetOfId != null) tr("冲减 ", "Offsets ") + (r.offsetTargetName ?: tr("一笔支出", "an expense")) else null
     // MD：分类 · 账户 · 备注（时间在金额下面）；HyperOS：时间 · 账户 · 备注
     val sub = if (hyper) listOfNotNull(Fmt.time(r.occurredAt), offsetTag, where, r.note, originTag)
     else listOfNotNull(offsetTag, category, where, r.note, originTag)
@@ -531,7 +534,7 @@ internal fun TransactionItem(r: TransactionRow, base: String, converted: Boolean
             } else null
             // 被冲减过的支出：小字显示冲减后实际花了多少
             val net = if (r.kind == TxKind.EXPENSE && r.offsetTotalMinor > 0) {
-                "冲减后 " + Money.format((r.amountMinor - r.offsetTotalMinor).coerceAtLeast(0), r.currency)
+                tr("冲减后 ", "Net ") + Money.format((r.amountMinor - r.offsetTotalMinor).coerceAtLeast(0), r.currency)
             } else null
             val small = transferTo ?: if (hyper) listOfNotNull(net, approx).joinToString(" · ").ifEmpty { null }
             else listOfNotNull(net, approx, Fmt.time(r.occurredAt)).joinToString(" · ")
