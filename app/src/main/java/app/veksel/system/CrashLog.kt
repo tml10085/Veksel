@@ -80,6 +80,10 @@ object CrashLog {
         ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> tr("资源占用过多", "Excessive resource use")
         ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> tr("启动失败", "Initialization failure")
         ApplicationExitInfo.REASON_OTHER -> tr("其他（系统）", "Other (system)")
+        // 下面几个是 Android 13/14 新加的，直接写数字
+        14 -> tr("被冻结时结束", "Freezer")
+        15 -> tr("应用状态变了", "Package state changed")
+        16 -> tr("安装更新", "Package updated")
         else -> tr("未知", "Unknown") + " ($r)"
     }
 
