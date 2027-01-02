@@ -86,6 +86,7 @@ private val CATEGORY_EN = mapOf(
 /** 分类显示名：英文界面下内置分类显示英文，其它原样 */
 fun catName(name: String): String = if (Lang.english) CATEGORY_EN[name] ?: name else name
 
+@JvmName("catNameOrNull")
 fun catName(name: String?): String? = name?.let { catName(it) }
 
 /** 通知来源的英文名（规则文件里写的是中文名） */
