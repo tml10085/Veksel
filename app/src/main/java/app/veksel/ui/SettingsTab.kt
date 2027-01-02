@@ -23,6 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -177,11 +179,7 @@ private fun SettingsList(onDebug: () -> Unit, onFx: () -> Unit, onCategories: ()
         MdBookkeepingGroup(onFx, onCategories)
         ExportCard()
         MdMiscGroup(onDebug)
-        Text(
-            tr("Veksel ${BuildConfig.VERSION_NAME} · 账单只存在本机", "Veksel ${BuildConfig.VERSION_NAME} · entries stay on this phone") + if (fxOnline) tr("，联网只取汇率和检查更新", "; online only for rates and update checks") else tr("，联网只检查更新", "; online only for update checks"),
-            color = V.colors.faint, fontSize = 11.5.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = navClearance()),
-        )
+        Spacer(Modifier.height(navClearance()))
     }
 }
 
@@ -193,7 +191,7 @@ private fun StatusRow(title: String, ok: Boolean?, detail: String, action: Strin
             Text((when (ok) { true -> "✓ "; false -> "✗ "; null -> "? " }) + title,
                 color = when (ok) { true -> AmountColors.income; false -> MaterialTheme.colorScheme.error; null -> MaterialTheme.colorScheme.onSurface },
                 style = MaterialTheme.typography.bodyLarge)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (ok != true) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (ok != true) OutlinedButton(onClick = onAction, modifier = Modifier.padding(start = 8.dp)) { Text(action) }
     }

@@ -240,11 +240,11 @@ internal fun MdStatusHeader(status: SetupStatus, connected: Boolean, sources: In
         if (!status.batteryOk) add(tr("后台", "background"))
         if (xiaomi && status.autostart == DeviceStatus.Tri.NO) add(tr("自启动", "autostart"))
     }
-    val detail = when {
-        expanded -> tr("收起详情", "Hide details")
-        missingNames.isNotEmpty() -> missingNames.joinToString(tr("、", ", ")) + tr(" 没设置，点这里看怎么开", " not set up; tap to see how")
-        !connected -> tr("已授权，重启手机或把通知权限关了再开", "Access granted; restart the phone or toggle notification access off and on")
-        else -> (if (xiaomi) tr("读取通知、确认卡、后台、自启动", "Notification access, confirmation cards, background, autostart") else tr("读取通知、确认卡、后台", "Notification access, confirmation cards, background")) + tr("都已设置", " all set")
+    // 只在有问题时多一行：缺什么
+    val problem = when {
+        missingNames.isNotEmpty() -> missingNames.joinToString(tr("、", ", "))
+        !connected -> tr("重启手机，或把通知权限关了再开", "Restart the phone, or toggle notification access")
+        else -> null
     }
     Column(
         Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 4.dp),
@@ -252,15 +252,13 @@ internal fun MdStatusHeader(status: SetupStatus, connected: Boolean, sources: In
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (good) c.income else c.warnDot))
             Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Icon(if (expanded) VIcons.ChevronUp else VIcons.ChevronDown, null, Modifier.size(14.dp), tint = c.faint)
         }
+        problem?.let { Text(it, color = c.warnText, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp)) }
         Text(
-            tr("$sources 个来源 · 最后收到付款通知 ", "$sources sources · last payment notification ") + if (lastCapture > 0) whenText(lastCapture) else tr("还没有", "none yet"),
+            tr("$sources 个来源 · 上次识别 ", "$sources sources · last seen ") + if (lastCapture > 0) whenText(lastCapture) else tr("—", "—"),
             color = c.muted, fontSize = 12.5.sp, style = Tnum, modifier = Modifier.padding(top = 4.dp),
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(detail, color = if (good || expanded) c.muted else c.warnText, fontSize = 12.5.sp)
-            Icon(if (expanded) VIcons.ChevronUp else VIcons.ChevronRight, null, Modifier.padding(start = 2.dp).size(13.dp), tint = c.faint)
-        }
     }
 }
 
@@ -326,9 +324,9 @@ internal fun MdAppearanceGroup() {
                 checked = dynamic && canDynamic, enabled = canDynamic, onChange = settings::setDynamicColor)
         }
         MdSettingDivider()
-        MdSwitchRow("red", tr("支出金额用红色", "Show spending in red"), tr("关着时支出用正文颜色", "When off, spending uses the normal text colour"), expenseRed, onChange = settings::setExpenseRed)
+        MdSwitchRow("red", tr("支出用红色", "Spending in red"), null, expenseRed, onChange = settings::setExpenseRed)
         MdSettingDivider()
-        MdSwitchRow("hide", tr("隐藏金额", "Hide amounts"), tr("截图、给别人看手机时用", "For screenshots or showing your phone to others"), hidden, onChange = settings::setHideAmounts)
+        MdSwitchRow("hide", tr("隐藏金额", "Hide amounts"), null, hidden, onChange = settings::setHideAmounts)
     }
     if (pickStyle) MdChoiceDialog(tr("界面风格", "Style"), styles, style, settings::setUiStyle) { pickStyle = false }
     if (pickLang) MdChoiceDialog(tr("语言", "Language"), langs, langChoice, { v ->
@@ -387,23 +385,23 @@ internal fun MdBookkeepingGroup(onFx: () -> Unit, onCategories: () -> Unit) {
     MdGroup {
         MdSettingRow(
             "globe", tr("汇率与主币种", "Rates & main currency"),
-            trailing = if (unlocked > 0) tr("$base · $unlocked 笔缺汇率", "$base · $unlocked missing rates") else "$base · " + if (fxOnline) tr("联网", "online") else tr("手填", "manual"),
+            trailing = if (unlocked > 0) tr("$base · 缺 $unlocked 笔", "$base · $unlocked missing") else base,
             ok = if (unlocked > 0) false else null, onClick = onFx,
         )
         MdSettingDivider()
         MdSettingRow("tag", tr("分类管理", "Categories"), onClick = onCategories)
         MdSettingDivider()
-        MdSettingRow("bolt", tr("快捷速记", "Quick record"), trailing = tr("磁贴 · 半屏", "Tile · half screen")) { quick = true }
+        MdSettingRow("bolt", tr("快捷速记", "Quick record")) { quick = true }
         MdSettingDivider()
         MdSettingRow(
             "rules", tr("识别规则", "Recognition rules"),
-            trailing = if (ruleErrors.isNotEmpty()) tr("规则文件有错", "Rule file error") else tr("$supported 个来源", "$supported sources"),
+            trailing = if (ruleErrors.isNotEmpty()) tr("有错", "Error") else supported.toString(),
             ok = if (ruleErrors.isNotEmpty()) false else null, expanded = showRules,
         ) { showRules = !showRules }
         if (showRules) {
             Column(Modifier.padding(start = 62.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 repo.rules.sources.forEach { s ->
-                    Text(tr("${s.name}：", "${app.veksel.sourceLabel(s.name)}: ") + if (s.patterns.isEmpty()) tr("还没有规则（等真实通知样本）", "no rules yet (waiting for real notification samples)") else tr("${s.patterns.size} 条规则，版本 ${s.version}", "${s.patterns.size} rules, version ${s.version}"),
+                    Text(tr("${s.name}：", "${app.veksel.sourceLabel(s.name)}: ") + if (s.patterns.isEmpty()) "—" else tr("${s.patterns.size} 条 · v${s.version}", "${s.patterns.size} · v${s.version}"),
                         color = V.colors.muted, fontSize = 13.sp)
                 }
                 ruleErrors.forEach { e ->
@@ -426,14 +424,14 @@ internal fun MdMiscGroup(onDebug: () -> Unit) {
         MdSettingRow(
             "update", tr("检查更新", "Check for updates"),
             trailing = when {
-                s.found != null -> tr("有新版本 ", "New version ") + releaseLabel(s.found!!)
-                s.checking -> tr("正在检查…", "Checking…")
-                else -> tr("当前 ${BuildConfig.VERSION_NAME}", "Current ${BuildConfig.VERSION_NAME}")
+                s.found != null -> releaseLabel(s.found!!)
+                s.checking -> "…"
+                else -> BuildConfig.VERSION_NAME
             },
             ok = if (s.found != null) true else null,
         ) { open = true }
         MdSettingDivider()
-        MdSettingRow("bug", tr("调试", "Debug"), trailing = tr("原始通知", "Raw notifications"), onClick = onDebug)
+        MdSettingRow("bug", tr("调试", "Debug"), onClick = onDebug)
     }
     if (open) UpdateDialog { open = false }
 }

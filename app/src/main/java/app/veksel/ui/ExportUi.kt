@@ -165,14 +165,20 @@ fun ExportCard() {
     run {
         MdGroupTitle(tr("数据", "Data"))
         MdGroup {
-            MdSettingRow("export", tr("导出", "Export"), sub = lastExportText(lastExport), trailing = "JSON · CSV") { exportDialog = true }
+            // 上次导出是几天前；太久没导出标红
+            val days = if (lastExport > 0) ((System.currentTimeMillis() - lastExport) / DAY_MILLIS).toInt() else -1
+            MdSettingRow(
+                "export", tr("导出", "Export"),
+                trailing = when { days < 0 -> tr("从未", "Never"); days == 0 -> tr("今天", "Today"); else -> tr("$days 天前", "${days}d ago") },
+                ok = if (days < 0 || days > EXPORT_REMINDER_DAYS) false else null,
+            ) { exportDialog = true }
             MdSettingDivider()
-            MdSettingRow("restore", tr("恢复", "Restore"), sub = tr("从 JSON 备份文件恢复", "From a JSON backup file"), trailing = if (busy) tr("正在读取…", "Reading…") else null, enabled = !busy) {
+            MdSettingRow("restore", tr("恢复", "Restore"), trailing = if (busy) "…" else null, enabled = !busy) {
                 openLauncher.launch(arrayOf("*/*"))
             }
             undoFile?.let { f ->
                 MdSettingDivider()
-                MdSettingRow("undo", tr("撤销上次恢复", "Undo last restore"), sub = tr("回到 ${formatTime(SafetyCopies.savedAt(f))} 恢复前的数据", "Back to the data from before the restore at ${formatTime(SafetyCopies.savedAt(f))}"), enabled = !busy) {
+                MdSettingRow("undo", tr("撤销上次恢复", "Undo last restore"), trailing = formatTime(SafetyCopies.savedAt(f)), enabled = !busy) {
                     confirmUndo = true
                 }
             }

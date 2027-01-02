@@ -60,8 +60,7 @@ internal fun AutoBackupRow() {
     }
     MdSettingRow(
         "cloud", tr("自动备份", "Auto backup"),
-        sub = if (status.error != null) tr("上次备份失败，点开看原因", "Last backup failed; tap for details") else null,
-        trailing = trailing, ok = if (status.error != null) false else null,
+        trailing = if (status.error != null) tr("失败", "Failed") else trailing, ok = if (status.error != null) false else null,
     ) { open = true }
     if (open) {
         AlertDialog(
